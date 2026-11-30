@@ -50,6 +50,8 @@ services:
       dramatiq
       api_dramatiq.main
       -Q rss_temple
+      --processes 2
+      --threads 4
       --watch /code/
       --watch-include '*.py'
     build:

@@ -51,6 +51,11 @@ All notable changes to the RSS Temple backend. The format is based on
   PostgreSQL 17 location. It now mounts it at `/var/lib/postgresql/`, where the 18 image expects it. Don't change
   the path of a volume that already holds data: see `DB.md` to upgrade an existing database.
 - The dev Dramatiq worker exited on start-up, because `-Q` also took the broker module as a queue name.
+- The Dramatiq worker kept one PostgreSQL connection open for each worker thread that had run a task. Dramatiq
+  starts 8 threads for each CPU, so on a host with many CPUs the worker could use all of PostgreSQL's
+  `max_connections`, and API requests then failed with `too many clients already`. The worker now closes its
+  connections after each task, as the web app does after each request. The dev Compose files also start a smaller
+  worker (`--processes 2 --threads 4`).
 
 ### Added
 

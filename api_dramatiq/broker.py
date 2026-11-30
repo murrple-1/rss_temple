@@ -14,6 +14,8 @@ from dramatiq.middleware import (
 from dramatiq.results import Results
 from dramatiq.results.backends import RedisBackend
 
+from api_dramatiq.middleware import DbConnectionsMiddleware
+
 _REDIS_URL = os.getenv("APP_REDIS_URL", "redis://valkey:6379")
 _BROKER_URL = f"{_REDIS_URL}/5"
 _RESULTS_URL = f"{_REDIS_URL}/6"
@@ -28,6 +30,7 @@ _middleware: list[Middleware] = [
     Pipelines(),
     Retries(),
     Results(backend=results_backend),
+    DbConnectionsMiddleware(),
 ]
 
 broker: Broker
