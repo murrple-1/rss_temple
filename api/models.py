@@ -586,8 +586,18 @@ class FeedEntry(models.Model):
             # When feeds get large enough, client calls to "get *all* entries" (read: unread, read, AND archived)
             # were becoming too unresponsive.
             # This index addresses the exact relevant fields of the client to keep it bearable.
+            # `-uuid` matches the default sort's last key, and it also makes the stable query
+            # creation (`SELECT uuid ... WHERE feed_id IN (...) ORDER BY ...`) an index-only scan.
+            # Without it, Postgres walks the `-published_at` index and reads the table for every
+            # entry of every feed.
             models.Index(
-                fields=("feed_id", "-published_at", "-created_at", "-updated_at")
+                fields=(
+                    "feed_id",
+                    "-published_at",
+                    "-created_at",
+                    "-updated_at",
+                    "-uuid",
+                )
             ),
             # Speed up the counts generation
             models.Index(fields=("feed_id", "is_archived")),
