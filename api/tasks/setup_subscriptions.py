@@ -1,12 +1,14 @@
 import logging
 from typing import Iterable, cast
 
+from django.core.cache import caches
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from requests.exceptions import RequestException
 
 from api import content_type_util, feed_handler, rss_requests
+from api.cache_utils.subscription_datas import delete_subscription_data_cache
 from api.content_type_util import WrongContentTypeError
 from api.feed_handler import FeedHandlerError
 from api.models import (
@@ -61,6 +63,8 @@ def setup_subscriptions(
     ):
         feed_url = feed_subscription_progress_entry_descriptor.feed_url
 
+        is_failed = False
+
         if not RemovedFeed.objects.filter(feed_url=feed_url).exists():
             feed = feeds.get(feed_url)
             if feed is None:
@@ -83,9 +87,10 @@ def setup_subscriptions(
                         WrongContentTypeError,
                     ):
                         _logger.exception("could not load feed for '%s'", feed_url)
-                        continue
+                        is_failed = True
 
-                feeds[feed_url] = cast(Feed, feed)
+                if feed is not None:
+                    feeds[feed_url] = feed
 
             if feed is not None:
                 if feed_url not in subscriptions:
@@ -145,9 +150,19 @@ def setup_subscriptions(
                         user_category_feeds.add(feed_url)
         else:
             _logger.warning(f"feed ({feed_url}) is removed (banned)")
+            is_failed = True
 
         feed_subscription_progress_entry_descriptor.is_finished = True
-        feed_subscription_progress_entry_descriptor.save(update_fields=("is_finished",))
+        feed_subscription_progress_entry_descriptor.is_failed = is_failed
+        feed_subscription_progress_entry_descriptor.save(
+            update_fields=("is_finished", "is_failed")
+        )
+
+    # `/api/feeds/query` lists subscriptions from this cache. Clear it before the entry reports finished, so a
+    # client that re-fetches its feeds on "finished" sees the new ones.
+    delete_subscription_data_cache(
+        feed_subscription_progress_entry.user, caches["default"]
+    )
 
     feed_subscription_progress_entry.status = FeedSubscriptionProgressEntry.FINISHED
     feed_subscription_progress_entry.save(update_fields=("status",))

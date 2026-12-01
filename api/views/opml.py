@@ -6,6 +6,7 @@ import lxml.etree as lxml_etree
 import xmlschema
 from defusedxml.ElementTree import ParseError as defused_ParseError
 from defusedxml.ElementTree import fromstring as defused_fromstring
+from django.core.cache import caches
 from django.db import transaction
 from django.db.models import Q
 from django.http.response import HttpResponse
@@ -19,6 +20,7 @@ from url_normalize import url_normalize
 
 from api import grace_period_util
 from api import opml as opml_util
+from api.cache_utils.subscription_datas import delete_subscription_data_cache
 from api.models import (
     AlternateFeedURL,
     Feed,
@@ -30,10 +32,14 @@ from api.models import (
     UserCategory,
 )
 from api.negotiation import IgnoreClientContentNegotiation
+from api.parsers import RawBytesParser
 
 
 class OPMLView(APIView):
     content_negotiation_class = IgnoreClientContentNegotiation  # type: ignore
+    # The body is OPML whatever its Content-Type. Without this, the CSRF check for session auth reads
+    # `request.POST`, which runs the default JSON parser on the XML and fails with 400.
+    parser_classes = (RawBytesParser,)
 
     @extend_schema(
         responses={(200, "text/xml"): OpenApiTypes.BINARY},
@@ -105,7 +111,9 @@ Request body should be [OPML](http://opml.org/spec2.opml) XML representing feeds
 
         opml_element: Element
         try:
-            opml_element = defused_fromstring(request.body)
+            # `request.body` can't be read once the parser has read the stream
+            body = request.data if isinstance(request.data, bytes) else b""
+            opml_element = defused_fromstring(body)
         except defused_ParseError as e:
             raise ParseError(e.msg)
 
@@ -175,6 +183,9 @@ Request body should be [OPML](http://opml.org/spec2.opml) XML representing feeds
                 FeedSubscriptionProgressEntryDescriptor.objects.bulk_create(
                     feed_subscription_progress_entry_descriptors
                 )
+
+        # `/api/feeds/query` lists subscriptions from this cache
+        delete_subscription_data_cache(user, caches["default"])
 
         return (
             Response(status=204)

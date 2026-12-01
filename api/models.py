@@ -791,6 +791,8 @@ class FeedSubscriptionProgressEntryDescriptor(models.Model):
     custom_feed_title = models.CharField(max_length=1024, null=True)
     user_category_text = models.CharField(max_length=1024, null=True)
     is_finished = models.BooleanField(default=False)
+    # set with `is_finished` when the feed could not be loaded or is removed, so the user was not subscribed
+    is_failed = models.BooleanField(default=False)
 
 
 class Captcha(models.Model):

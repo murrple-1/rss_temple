@@ -165,3 +165,49 @@ class ProgressTestCase(APITestCase):
         self.assertIs(type(json_), dict)
         self.assertIn("state", json_)
         self.assertEqual(json_["state"], "finished")
+        self.assertIn("failedCount", json_)
+        self.assertEqual(json_["failedCount"], 0)
+        self.assertIn("failedFeeds", json_)
+        self.assertEqual(json_["failedFeeds"], [])
+
+    def test_FeedSubscriptionProgressView_get_failed(self):
+        (
+            feed_subscription_progress_entry,
+            feed_subscription_progress_entry_descriptors,
+        ) = ProgressTestCase.generate_entry(desc_count=3)
+
+        feed_subscription_progress_entry.status = FeedSubscriptionProgressEntry.FINISHED
+        feed_subscription_progress_entry.save()
+
+        for (
+            feed_subscription_progress_entry_descriptor
+        ) in feed_subscription_progress_entry_descriptors:
+            feed_subscription_progress_entry_descriptor.is_finished = True
+            feed_subscription_progress_entry_descriptor.save()
+
+        failed_with_title = feed_subscription_progress_entry_descriptors[0]
+        failed_with_title.is_failed = True
+        failed_with_title.custom_feed_title = "Broken Feed"
+        failed_with_title.save()
+
+        failed_without_title = feed_subscription_progress_entry_descriptors[2]
+        failed_without_title.is_failed = True
+        failed_without_title.save()
+
+        response = self.client.get(
+            f"/api/feed/subscribe/progress/{feed_subscription_progress_entry.uuid}",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+
+        json_ = response.json()
+
+        self.assertEqual(json_["totalCount"], 3)
+        self.assertEqual(json_["finishedCount"], 3)
+        self.assertEqual(json_["failedCount"], 2)
+        self.assertCountEqual(
+            json_["failedFeeds"],
+            [
+                {"feedUrl": failed_with_title.feed_url, "title": "Broken Feed"},
+                {"feedUrl": failed_without_title.feed_url, "title": None},
+            ],
+        )

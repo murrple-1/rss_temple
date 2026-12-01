@@ -48,3 +48,46 @@ class OPMLTestCase(TestCase):
 
                 grouped_entries = opml.get_grouped_entries(element)
                 self.assertEqual(len(grouped_entries), group_count)
+
+    def test_get_grouped_entries_without_titles(self):
+        # `title` is optional in OPML; `text` is required. Nested folders are not supported, so they are skipped.
+        element = fromstring(
+            """<opml version="2.0"><head/><body>
+                <outline text="Top Feed" type="rss" xmlUrl="http://example.com/top.xml"/>
+                <outline text="Blank Title" title=" " type="rss" xmlUrl="http://example.com/blank.xml"/>
+                <outline text="Folder">
+                    <outline text="Inner Feed" type="rss" xmlUrl="http://example.com/inner.xml"/>
+                    <outline text="Nested Folder">
+                        <outline text="Deep Feed" type="rss" xmlUrl="http://example.com/deep.xml"/>
+                    </outline>
+                </outline>
+            </body></opml>"""
+        )
+
+        grouped_entries = opml.get_grouped_entries(element)
+
+        self.assertEqual(
+            grouped_entries,
+            {
+                None: {
+                    opml.Entry("Top Feed", "http://example.com/top.xml"),
+                    opml.Entry("Blank Title", "http://example.com/blank.xml"),
+                },
+                "Folder": {
+                    opml.Entry("Inner Feed", "http://example.com/inner.xml"),
+                },
+            },
+        )
+
+    def test_get_grouped_entries_without_any_name(self):
+        element = fromstring(
+            """<opml version="2.0"><head/><body>
+                <outline text="" type="rss" xmlUrl="http://example.com/a.xml"/>
+            </body></opml>"""
+        )
+
+        grouped_entries = opml.get_grouped_entries(element)
+
+        self.assertEqual(
+            grouped_entries, {None: {opml.Entry(None, "http://example.com/a.xml")}}
+        )

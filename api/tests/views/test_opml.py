@@ -1,9 +1,11 @@
 import logging
 from typing import ClassVar
 
+from django.core.cache import caches
 from django.core.management import call_command
+from django.test import override_settings
 from django.utils import timezone
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from api.models import Feed, SubscribedFeedUserMapping, User, UserCategory
 from api.tests.utils import disable_silk, disable_throttling
@@ -89,6 +91,71 @@ class OPMLTestCase(APITestCase):
             content_type="text/xml",
         )
         self.assertEqual(response.status_code, 202, response.content)
+
+    def test_OPMLView_post_session_auth(self):
+        # The web app uses a session cookie, so DRF enforces CSRF, which reads `request.POST` and so parses the body.
+        # `force_authenticate` skips that check, so this test logs in for real.
+        OPMLTestCase._reset_db("api/fixtures/default.json")
+
+        user = User.objects.get(email="test@test.com")
+        client = APIClient(enforce_csrf_checks=True)
+        client.force_login(user)
+        csrf_token = "a" * 32
+        client.cookies["csrftoken"] = csrf_token
+
+        text: str
+        with open("api/tests/test_files/opml/opml-mix.xml", "r") as f:
+            text = f.read()
+
+        for content_type in ("text/xml", "text/plain"):
+            with self.subTest(content_type=content_type):
+                response = client.post(
+                    "/api/opml",
+                    text,
+                    content_type=content_type,
+                    HTTP_X_CSRFTOKEN=csrf_token,
+                )
+                self.assertIn(response.status_code, (202, 204), response.content)
+
+    def test_OPMLView_post_clears_subscription_cache(self):
+        # `/api/feeds/query` lists subscriptions from this cache, so a stale entry hides the imported feeds
+        OPMLTestCase._reset_db("api/fixtures/default.json")
+
+        self._login()
+        user = User.objects.get(email="test@test.com")
+        cache = caches["default"]
+        cache_key = f"subscription_datas__{user.uuid}"
+        cache.set(cache_key, [], None)
+
+        text: str
+        with open("api/tests/test_files/opml/opml-mix.xml", "r") as f:
+            text = f.read()
+
+        response = self.client.post("/api/opml", text, content_type="text/xml")
+        self.assertIn(response.status_code, (202, 204), response.content)
+        self.assertIsNone(cache.get(cache_key))
+
+    def test_OPMLView_post_empty(self):
+        OPMLTestCase._reset_db("api/fixtures/default.json")
+
+        self._login()
+
+        response = self.client.post("/api/opml", "", content_type="text/xml")
+        self.assertEqual(response.status_code, 400, response.content)
+
+    @override_settings(DATA_UPLOAD_MAX_MEMORY_SIZE=100)
+    def test_OPMLView_post_too_big(self):
+        OPMLTestCase._reset_db("api/fixtures/default.json")
+
+        self._login()
+
+        text: str
+        with open("api/tests/test_files/opml/opml-mix.xml", "r") as f:
+            text = f.read()
+        self.assertGreater(len(text), 100)
+
+        response = self.client.post("/api/opml", text, content_type="text/xml")
+        self.assertEqual(response.status_code, 400, response.content)
 
     def test_OPMLView_post_malformed_xml(self):
         OPMLTestCase._reset_db("api/fixtures/default.json")
