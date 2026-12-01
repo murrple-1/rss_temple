@@ -29,6 +29,15 @@ class FeedSubscriptionProgressView(APIView):
             {
                 "totalCount": serializers.IntegerField(),
                 "finishedCount": serializers.IntegerField(),
+                "failedCount": serializers.IntegerField(),
+                "failedFeeds": inline_serializer(
+                    "FeedSubscriptionProgressFailedFeedSerializer",
+                    {
+                        "feedUrl": serializers.URLField(),
+                        "title": serializers.CharField(allow_null=True),
+                    },
+                    many=True,
+                ),
             },
         ),
     )
@@ -46,16 +55,24 @@ class FeedSubscriptionProgressView(APIView):
         progress_statuses = list(
             FeedSubscriptionProgressEntryDescriptor.objects.filter(
                 feed_subscription_progress_entry=feed_subscription_progress_entry
-            ).values_list("is_finished", flat=True)
+            ).values_list("is_finished", "is_failed", "feed_url", "custom_feed_title")
         )
 
         total_count = len(progress_statuses)
 
-        finished_count = sum(1 for is_finished in progress_statuses if is_finished)
+        finished_count = sum(1 for is_finished, *_ in progress_statuses if is_finished)
+
+        failed_feeds = [
+            {"feedUrl": feed_url, "title": custom_feed_title}
+            for _, is_failed, feed_url, custom_feed_title in progress_statuses
+            if is_failed
+        ]
 
         ret_obj: dict[str, Any] = {
             "totalCount": total_count,
             "finishedCount": finished_count,
+            "failedCount": len(failed_feeds),
+            "failedFeeds": failed_feeds,
         }
         if (
             feed_subscription_progress_entry.status

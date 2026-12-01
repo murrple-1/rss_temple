@@ -9,7 +9,8 @@ All notable changes to the RSS Temple backend. The format is based on
 ### Upgrading from 0.10.0
 
 - **Database migration:** `0042` only records the models' display names (`verbose_name`), as the admin shows
-  them. It doesn't change the schema.
+  them. It doesn't change the schema. `0043` adds the `is_failed` column to the OPML import progress table. It
+  defaults to false, so imports that ran before the upgrade report no failed feeds.
 - **Compose (required):** the `checkready` management command is removed. Older `docker-compose.yml` files call it
   in a `while ! python ./manage.py checkready` loop, which now never ends, so `rss_temple` and
   `rss_temple_schedulerdaemon` hang without starting. Before you pull this image, update `docker-compose.yml` as in
@@ -56,8 +57,23 @@ All notable changes to the RSS Temple backend. The format is based on
   `max_connections`, and API requests then failed with `too many clients already`. The worker now closes its
   connections after each task, as the web app does after each request. The dev Compose files also start a smaller
   worker (`--processes 2 --threads 4`).
+- `POST /api/opml` answered every upload from the web app with `400` ("JSON parse error"). With session
+  authentication, DRF's CSRF check reads the form data, which ran the JSON parser on the OPML body. The endpoint now
+  reads the body as raw bytes, whatever its `Content-Type`, and still applies `DATA_UPLOAD_MAX_MEMORY_SIZE`.
+- Feeds subscribed by an OPML import were missing from `/api/feeds/query` (and so from the web app's feed list)
+  until the user next subscribed to or unsubscribed from a feed, because the import did not clear the cached list of
+  the user's subscriptions.
+- `POST /api/opml` failed with `500` for a file with an `outline` that has no `title` attribute, which OPML allows
+  (`text` is the required one). It now uses `text` when `title` is missing or blank, and skips folders nested inside
+  folders instead of failing on them.
+- An OPML import never marked a feed that could not be loaded as finished, so the progress endpoint's
+  `finishedCount` stayed below `totalCount` after the import ended.
 
 ### Added
+
+- `GET /api/feed/subscribe/progress/<uuid>` now also returns `failedCount` and `failedFeeds` (a list of
+  `{"feedUrl", "title"}`), the feeds from an OPML import that were not subscribed because they could not be
+  loaded or were removed. `title` is the title from the OPML file, or `null`.
 
 - The `purgearchivedentries` management command, which deletes archived feed entries published before a cutoff
   (3 years ago by default). Favorited entries are kept; classifier label votes on deleted entries are deleted too.

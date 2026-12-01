@@ -1,6 +1,7 @@
 import logging
 from typing import ClassVar
 
+from django.core.cache import caches
 from django.test import tag
 from django.utils import timezone
 
@@ -172,9 +173,11 @@ class TaskTestCase(TestFileServerTestCase):
             user=user
         )
 
-        FeedSubscriptionProgressEntryDescriptor.objects.create(
-            feed_subscription_progress_entry=feed_subscription_progress_entry,
-            feed_url=f"{TaskTestCase.live_server_url}/site/16bytes.txt",
+        feed_subscription_progress_entry_descriptor = (
+            FeedSubscriptionProgressEntryDescriptor.objects.create(
+                feed_subscription_progress_entry=feed_subscription_progress_entry,
+                feed_url=f"{TaskTestCase.live_server_url}/site/16bytes.txt",
+            )
         )
 
         self.assertEqual(
@@ -189,6 +192,10 @@ class TaskTestCase(TestFileServerTestCase):
             FeedSubscriptionProgressEntry.FINISHED,
         )
         self.assertEqual(Feed.objects.count(), 0)
+
+        feed_subscription_progress_entry_descriptor.refresh_from_db()
+        self.assertTrue(feed_subscription_progress_entry_descriptor.is_finished)
+        self.assertTrue(feed_subscription_progress_entry_descriptor.is_failed)
 
     def test_do_subscription_removedfeed(self):
         user = self.generate_credentials()
@@ -201,9 +208,11 @@ class TaskTestCase(TestFileServerTestCase):
 
         RemovedFeed.objects.create(feed_url=feed_url)
 
-        FeedSubscriptionProgressEntryDescriptor.objects.create(
-            feed_subscription_progress_entry=feed_subscription_progress_entry,
-            feed_url=feed_url,
+        feed_subscription_progress_entry_descriptor = (
+            FeedSubscriptionProgressEntryDescriptor.objects.create(
+                feed_subscription_progress_entry=feed_subscription_progress_entry,
+                feed_url=feed_url,
+            )
         )
 
         self.assertEqual(
@@ -218,3 +227,46 @@ class TaskTestCase(TestFileServerTestCase):
             FeedSubscriptionProgressEntry.FINISHED,
         )
         self.assertEqual(Feed.objects.count(), 0)
+
+        feed_subscription_progress_entry_descriptor.refresh_from_db()
+        self.assertTrue(feed_subscription_progress_entry_descriptor.is_finished)
+        self.assertTrue(feed_subscription_progress_entry_descriptor.is_failed)
+
+    def test_do_subscription_success_not_failed(self):
+        user = self.generate_credentials()
+
+        feed_subscription_progress_entry = FeedSubscriptionProgressEntry.objects.create(
+            user=user
+        )
+
+        feed_subscription_progress_entry_descriptor = (
+            FeedSubscriptionProgressEntryDescriptor.objects.create(
+                feed_subscription_progress_entry=feed_subscription_progress_entry,
+                feed_url=f"{TaskTestCase.live_server_url}/rss_2.0/well_formed.xml",
+            )
+        )
+
+        setup_subscriptions(feed_subscription_progress_entry, -1)
+
+        feed_subscription_progress_entry_descriptor.refresh_from_db()
+        self.assertTrue(feed_subscription_progress_entry_descriptor.is_finished)
+        self.assertFalse(feed_subscription_progress_entry_descriptor.is_failed)
+        self.assertTrue(SubscribedFeedUserMapping.objects.filter(user=user).exists())
+
+    def test_do_subscription_clears_subscription_cache(self):
+        user = self.generate_credentials()
+        cache = caches["default"]
+        cache_key = f"subscription_datas__{user.uuid}"
+        cache.set(cache_key, [], None)
+
+        feed_subscription_progress_entry = FeedSubscriptionProgressEntry.objects.create(
+            user=user
+        )
+        FeedSubscriptionProgressEntryDescriptor.objects.create(
+            feed_subscription_progress_entry=feed_subscription_progress_entry,
+            feed_url=f"{TaskTestCase.live_server_url}/rss_2.0/well_formed.xml",
+        )
+
+        setup_subscriptions(feed_subscription_progress_entry, -1)
+
+        self.assertIsNone(cache.get(cache_key))
