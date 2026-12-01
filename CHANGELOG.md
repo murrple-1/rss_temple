@@ -11,6 +11,11 @@ All notable changes to the RSS Temple backend. The format is based on
 - **Database migration:** `0042` only records the models' display names (`verbose_name`), as the admin shows
   them. It doesn't change the schema. `0043` adds the `is_failed` column to the OPML import progress table. It
   defaults to false, so imports that ran before the upgrade report no failed feeds.
+- **Database migration (slow on large instances):** `0044` replaces an index on `api_feedentry`. It builds the new
+  index with `CREATE INDEX CONCURRENTLY`, so the app stays usable, but on a large table the build can take
+  minutes and uses extra disk (about the size of the old index) until the old index is dropped. If `0044` fails
+  or is interrupted, Postgres can leave an invalid `api_feedent_feed_id_412b14_idx` behind. Run
+  `DROP INDEX CONCURRENTLY api_feedent_feed_id_412b14_idx;`, then run the migration again.
 - **Compose (required):** the `checkready` management command is removed. Older `docker-compose.yml` files call it
   in a `while ! python ./manage.py checkready` loop, which now never ends, so `rss_temple` and
   `rss_temple_schedulerdaemon` hang without starting. Before you pull this image, update `docker-compose.yml` as in
@@ -23,6 +28,9 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ### Changed
 
+- Loading a feed or category view (`POST /api/feedentries/query/stable/create`) is much faster on large
+  instances. A new index lets PostgreSQL read the entries from the index alone instead of from the table. On one
+  instance with 56 subscribed feeds, the query went from 54 s to 0.34 s.
 - Registration, password change and password reset confirm now answer every rejected password with `422` and
   one body shape, `{"password": ["<message>", ...]}`, with one message for each rule the password fails. Before,
   only a too-common password or one too similar to the email gave `422` (with one string, not a list), and the
@@ -44,6 +52,9 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ### Fixed
 
+- Feed entry queries could repeat or skip entries between pages when several entries had the same sort values
+  (for example the same `publishedAt`), because their order was not fixed. Feed entry queries now sort by `uuid`
+  last unless `disableDefaultSort` is set, so pages are stable.
 - Registration accepted a password that was too similar to the email, because that check never ran. It is now
   rejected with `422`, as it is for password change and password reset.
 - The message for a password without a special character showed `%(special_characters)s` instead of the

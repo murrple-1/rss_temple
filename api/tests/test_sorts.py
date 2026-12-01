@@ -66,3 +66,27 @@ class AllSortsTestCase(TestCase):
                 result = list(trial_dict["get_queryset"]().order_by(*order_by_args))
 
                 self.assertIsNotNone(result)
+
+
+class DefaultSortTiebreakerTestCase(TestCase):
+    def test_default_sort_ends_with_unique_key(self):
+        # Without a unique last sort key, rows that tie on the other keys come back in an
+        # unspecified order, so `skip`/`count` pages can repeat or miss rows.
+        for object_name in sorts.sort_configs.keys():
+            with self.subTest(object_name=object_name):
+                sort_list = sortutils.to_sort_list(
+                    object_name, None, True, sorts.sort_configs
+                )
+                self.assertEqual(sort_list[-1]["field_name"], "uuid")
+
+    def test_client_sort_gets_uuid_tiebreaker(self):
+        sort_list = sortutils.to_sort_list(
+            "feedentry",
+            "publishedAt:DESC,createdAt:DESC,updatedAt:DESC",
+            True,
+            sorts.sort_configs,
+        )
+        self.assertEqual(
+            [s["field_name"] for s in sort_list],
+            ["publishedAt", "createdAt", "updatedAt", "uuid"],
+        )
