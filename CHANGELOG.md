@@ -44,6 +44,9 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ### Fixed
 
+- Feed entry queries could repeat or skip entries between pages when several entries had the same sort values
+  (for example the same `publishedAt`), because their order was not fixed. Feed entry queries now sort by `uuid`
+  last unless `disableDefaultSort` is set, so pages are stable.
 - Registration accepted a password that was too similar to the email, because that check never ran. It is now
   rejected with `422`, as it is for password change and password reset.
 - The message for a password without a special character showed `%(special_characters)s` instead of the

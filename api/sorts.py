@@ -19,7 +19,9 @@ sort_configs: dict[str, dict[str, SortConfig]] = {
         ),
     },
     "feedentry": {
-        "uuid": SortConfig([standard_sort("uuid")], None),
+        # Last default key, so that rows tying on every other sort key still have a stable
+        # order across pages. UUIDs are v7 (time-ordered), so DESC keeps "newest first".
+        "uuid": SortConfig([standard_sort("uuid")], DefaultDescriptor(1, "DESC")),
         "createdAt": SortConfig([standard_sort("created_at")], None),
         "publishedAt": SortConfig(
             [standard_sort("published_at")], DefaultDescriptor(0, "DESC")
