@@ -6,6 +6,8 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-02
+
 ### Upgrading from 0.10.0
 
 - **Database migration:** `0042` only records the models' display names (`verbose_name`), as the admin shows
@@ -25,6 +27,16 @@ All notable changes to the RSS Temple backend. The format is based on
   `APP_ENABLE_SILK=False`, `APP_ALLOWED_HOSTS` and `APP_CORS_ALLOWED_ORIGINS` to `.env`, and add `preload_app` and
   `workers` to `overrides/gunicorn.conf.py`. Your override replaces the image's file, so without them Gunicorn runs
   one worker and doesn't preload.
+- **Proxies and rate limiting (recommended):** set the new `APP_NUM_PROXIES` to the number of reverse proxies in
+  front of the app (`2` for the README's setup of the Infrastructure Caddy and the backend's Caddy). In the backend's
+  `Caddyfile`, add the global `servers { trusted_proxies static private_ranges }` block from the README. Without both,
+  every client shares one throttle bucket, so one client can use up the login and HTTP Basic limits for everyone.
+- **Auth email links:** password-reset and email-confirmation emails now link straight to
+  `APP_PASSWORD_RESET_CONFIRM_URL_FORMAT` and `APP_ACCOUNT_CONFIRM_EMAIL_URL`. Make sure both point at your web
+  app (`/resetpassword` and `/verify`). The old `/api/...` redirect routes stay, so links in emails already sent
+  keep working.
+- **New settings:** `APP_ALLOWED_HOSTS` (comma-separated, default `*`) and `APP_ACCOUNT_DEFAULT_HTTP_PROTOCOL`
+  (default `https` when `APP_IN_DOCKER=true`, otherwise `http`).
 
 ### Changed
 
@@ -45,6 +57,10 @@ All notable changes to the RSS Temple backend. The format is based on
   limits, the `createsuperuser` and `setupsocialapps` steps, an internal shared Docker network, an ACME email, the
   web app's CSP, and the landing page's `SITE_URL`, 404 page and per-page OpenGraph tags. The unused `mount/`
   directory is gone.
+- HTTP Basic authentication now requires a verified email, as login does, and refuses further attempts with `429`
+  after 20 failed attempts from one client IP or for one account in 15 minutes.
+- The admin panel's list pages load faster: their feed, subscription and entry counts come from one query.
+- Pillow is now 13.0.0 (was 12.3.0) and soupsieve 4.0 (was 2.10).
 
 ### Removed
 
@@ -91,6 +107,17 @@ All notable changes to the RSS Temple backend. The format is based on
 - The `purgearchivedentries` management command, which deletes archived feed entries published before a cutoff
   (3 years ago by default). Favorited entries are kept; classifier label votes on deleted entries are deleted too.
   Dry-run by default; see the README.
+
+### Security
+
+- Failed HTTP Basic authentication attempts were not rate limited, because DRF authenticates before it checks
+  throttles. Any endpoint allowed unlimited password guessing.
+- Password-reset and email-confirmation links were built from the request's `Host` header, so a forged `Host`
+  could make a real email send its token to another domain. The links now come only from settings.
+- django-silk stored login and social-login response bodies, so live API tokens were readable by staff at
+  `/silk/`. Auth, registration and social endpoints are no longer recorded.
+- Applying categories to a feed (`PUT /api/usercategories/apply`) removed every other user's categories from that
+  feed. Another user's categories on a shared feed could also make a user's OPML export fail with `500`.
 
 ## [0.10.0]
 
@@ -142,5 +169,7 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ## [0.9.4] - 2026-07-02
 
+[Unreleased]: https://github.com/murrple-1/rss_temple/compare/0.11.0...HEAD
+[0.11.0]: https://github.com/murrple-1/rss_temple/compare/0.10.0...0.11.0
 [0.10.0]: https://github.com/murrple-1/rss_temple/compare/0.9.4...0.10.0
 [0.9.4]: https://github.com/murrple-1/rss_temple/releases/tag/0.9.4
