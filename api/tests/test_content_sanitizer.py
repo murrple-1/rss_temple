@@ -70,3 +70,60 @@ class ContentSanitizerTestCase(TestCase):
         ]:
             with self.subTest(input=input_, expected_output=expected_output):
                 self.assertEqual(content_sanitize.sanitize(input_), expected_output)
+
+    def test_iframe_allowlist(self):
+        # the web app renders entry HTML with Angular's sanitizer bypassed, so
+        # these are the only thing keeping untrusted embeds out
+        for input_, expected_output in [
+            # allowed hosts survive, with disallowed attributes stripped
+            (
+                '<iframe src="https://www.youtube.com/embed/abc" width="560" onload="alert(1)" allowfullscreen></iframe>',
+                '<iframe allowfullscreen="" src="https://www.youtube.com/embed/abc" width="560"></iframe>',
+            ),
+            (
+                '<iframe src="https://youtube.com/embed/abc"></iframe>',
+                '<iframe src="https://youtube.com/embed/abc"></iframe>',
+            ),
+            (
+                '<iframe src="https://PLAYER.Vimeo.com/video/1"></iframe>',
+                '<iframe src="https://PLAYER.Vimeo.com/video/1"></iframe>',
+            ),
+            # allowed host, but not over HTTPS
+            ('<iframe src="http://www.youtube.com/embed/abc"></iframe>', ""),
+            ('<iframe src="//www.youtube.com/embed/abc"></iframe>', ""),
+            ('<iframe src="javascript:alert(1)"></iframe>', ""),
+            # lookalike hosts
+            ('<iframe src="https://evilyoutube.com/embed/abc"></iframe>', ""),
+            ('<iframe src="https://youtube.com.evil.com/embed/abc"></iframe>', ""),
+            ('<iframe src="https://youtube.com@evil.com/"></iframe>', ""),
+            # no host
+            ('<iframe src="https:///embed/abc"></iframe>', ""),
+            # content of a dropped iframe goes too, but what surrounds it stays
+            (
+                '<p>Before</p><iframe src="https://evil.com/"><p>Inside</p></iframe><p>After</p>',
+                "<p>Before<p>After</p>",
+            ),
+        ]:
+            with self.subTest(input=input_, expected_output=expected_output):
+                self.assertEqual(content_sanitize.sanitize(input_), expected_output)
+
+    def test_strips_dangerous_attributes(self):
+        for input_, expected_output in [
+            ('<p onclick="alert(1)">Text</p>', "<p>Text</p>"),
+            (
+                '<img src="https://test.com/a.png" onerror="alert(1)">',
+                '<img src="https://test.com/a.png">',
+            ),
+            (
+                '<a href="javascript:alert(1)">Link</a>',
+                '<a rel="noopener noreferrer" target="_blank">Link</a>',
+            ),
+            (
+                '<a href="https://test.com/entry" rel="opener">Link</a>',
+                '<a href="https://test.com/entry" rel="noopener noreferrer" target="_blank">Link</a>',
+            ),
+            ("<svg><script>alert(1)</script></svg>", ""),
+            ("<!-- comment --><p>Text</p>", "<p>Text</p>"),
+        ]:
+            with self.subTest(input=input_, expected_output=expected_output):
+                self.assertEqual(content_sanitize.sanitize(input_), expected_output)

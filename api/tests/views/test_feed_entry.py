@@ -6,7 +6,10 @@ from django.core.cache import BaseCache, caches
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from api.cache_utils.counts_lookup import save_counts_lookup_to_cache
+from api.cache_utils.counts_lookup import (
+    get_counts_lookup_from_cache,
+    save_counts_lookup_to_cache,
+)
 from api.models import Feed, FeedEntry, ReadFeedEntryUserMapping, User
 from api.tests.utils import disable_silk, disable_throttling
 
@@ -692,6 +695,160 @@ class FeedEntryTestCase(APITestCase):
                     feed_entry__in=[feed_entry1, feed_entry2],
                 ).exists()
             )
+        finally:
+            cache.clear()
+
+    def _create_feed_entry(self, i: int) -> FeedEntry:
+        return FeedEntry.objects.create(
+            id=None,
+            feed=FeedEntryTestCase.feed,
+            created_at=None,
+            updated_at=None,
+            title=f"Feed Entry {i} Title",
+            url=f"http://example.com/entry{i}.html",
+            content=f"Some Entry content {i}",
+            author_name="John Doe",
+            db_updated_at=None,
+        )
+
+    def _cached_counts(self) -> Feed._CountsDescriptor | None:
+        counts_lookup, _ = get_counts_lookup_from_cache(
+            FeedEntryTestCase.user, [FeedEntryTestCase.feed.uuid], caches["default"]
+        )
+        return counts_lookup.get(FeedEntryTestCase.feed.uuid)
+
+    def test_FeedEntryReadView_roundtrip_counts(self):
+        cache: BaseCache = caches["default"]
+
+        try:
+            feed_entry = self._create_feed_entry(1)
+
+            save_counts_lookup_to_cache(
+                FeedEntryTestCase.user,
+                {FeedEntryTestCase.feed.uuid: Feed._CountsDescriptor(5, 5)},
+                cache,
+            )
+
+            response = self.client.post(f"/api/feedentry/{feed_entry.uuid}/read")
+            self.assertEqual(response.status_code, 200, response.content)
+
+            FeedEntryTestCase.user.refresh_from_db(
+                fields=("read_feed_entries_counter",)
+            )
+            self.assertEqual(FeedEntryTestCase.user.read_feed_entries_counter, 1)
+            self.assertEqual(self._cached_counts(), Feed._CountsDescriptor(4, 6))
+
+            response = self.client.delete(f"/api/feedentry/{feed_entry.uuid}/read")
+            self.assertEqual(response.status_code, 204, response.content)
+
+            FeedEntryTestCase.user.refresh_from_db(
+                fields=("read_feed_entries_counter",)
+            )
+            self.assertEqual(FeedEntryTestCase.user.read_feed_entries_counter, 0)
+            self.assertEqual(self._cached_counts(), Feed._CountsDescriptor(5, 5))
+        finally:
+            cache.clear()
+
+    def test_FeedEntryReadView_delete_not_read(self):
+        # unreading an entry that was never read must not touch the counters
+        cache: BaseCache = caches["default"]
+
+        try:
+            feed_entry = self._create_feed_entry(1)
+
+            FeedEntryTestCase.user.read_feed_entries_counter = 3
+            FeedEntryTestCase.user.save(update_fields=("read_feed_entries_counter",))
+
+            save_counts_lookup_to_cache(
+                FeedEntryTestCase.user,
+                {FeedEntryTestCase.feed.uuid: Feed._CountsDescriptor(5, 5)},
+                cache,
+            )
+
+            response = self.client.delete(f"/api/feedentry/{feed_entry.uuid}/read")
+            self.assertEqual(response.status_code, 204, response.content)
+
+            FeedEntryTestCase.user.refresh_from_db(
+                fields=("read_feed_entries_counter",)
+            )
+            self.assertEqual(FeedEntryTestCase.user.read_feed_entries_counter, 3)
+            self.assertEqual(self._cached_counts(), Feed._CountsDescriptor(5, 5))
+        finally:
+            cache.clear()
+
+    def test_FeedEntriesReadView_roundtrip_counts(self):
+        cache: BaseCache = caches["default"]
+
+        try:
+            feed_entry1 = self._create_feed_entry(1)
+            feed_entry2 = self._create_feed_entry(2)
+            feed_entry3 = self._create_feed_entry(3)
+
+            save_counts_lookup_to_cache(
+                FeedEntryTestCase.user,
+                {FeedEntryTestCase.feed.uuid: Feed._CountsDescriptor(5, 5)},
+                cache,
+            )
+
+            response = self.client.post(
+                "/api/feedentries/read",
+                {"feedEntryUuids": [str(feed_entry1.uuid), str(feed_entry2.uuid)]},
+            )
+            self.assertEqual(response.status_code, 204, response.content)
+
+            FeedEntryTestCase.user.refresh_from_db(
+                fields=("read_feed_entries_counter",)
+            )
+            self.assertEqual(FeedEntryTestCase.user.read_feed_entries_counter, 2)
+            self.assertEqual(self._cached_counts(), Feed._CountsDescriptor(3, 7))
+
+            # feed_entry3 was never read, so only 2 are unread
+            response = self.client.delete(
+                "/api/feedentries/read",
+                {
+                    "feedEntryUuids": [
+                        str(feed_entry1.uuid),
+                        str(feed_entry2.uuid),
+                        str(feed_entry3.uuid),
+                    ]
+                },
+            )
+            self.assertEqual(response.status_code, 204, response.content)
+
+            FeedEntryTestCase.user.refresh_from_db(
+                fields=("read_feed_entries_counter",)
+            )
+            self.assertEqual(FeedEntryTestCase.user.read_feed_entries_counter, 0)
+            self.assertEqual(self._cached_counts(), Feed._CountsDescriptor(5, 5))
+        finally:
+            cache.clear()
+
+    def test_FeedEntriesReadView_delete_none_read(self):
+        cache: BaseCache = caches["default"]
+
+        try:
+            feed_entry = self._create_feed_entry(1)
+
+            FeedEntryTestCase.user.read_feed_entries_counter = 3
+            FeedEntryTestCase.user.save(update_fields=("read_feed_entries_counter",))
+
+            save_counts_lookup_to_cache(
+                FeedEntryTestCase.user,
+                {FeedEntryTestCase.feed.uuid: Feed._CountsDescriptor(5, 5)},
+                cache,
+            )
+
+            response = self.client.delete(
+                "/api/feedentries/read",
+                {"feedEntryUuids": [str(feed_entry.uuid)]},
+            )
+            self.assertEqual(response.status_code, 204, response.content)
+
+            FeedEntryTestCase.user.refresh_from_db(
+                fields=("read_feed_entries_counter",)
+            )
+            self.assertEqual(FeedEntryTestCase.user.read_feed_entries_counter, 3)
+            self.assertEqual(self._cached_counts(), Feed._CountsDescriptor(5, 5))
         finally:
             cache.clear()
 

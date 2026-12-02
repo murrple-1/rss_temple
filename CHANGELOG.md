@@ -52,6 +52,8 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ### Fixed
 
+- On PostgreSQL, a malformed `locale` (more than two parts, for example `en-US-x`) in a feed or feed entry query
+  caused a `500`. It is now rejected with `400`.
 - Feed entry queries could repeat or skip entries between pages when several entries had the same sort values
   (for example the same `publishedAt`), because their order was not fixed. Feed entry queries now sort by `uuid`
   last unless `disableDefaultSort` is set, so pages are stable.
