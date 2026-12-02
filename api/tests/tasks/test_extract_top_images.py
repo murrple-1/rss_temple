@@ -9,7 +9,7 @@ from django.utils import timezone
 from api.models import Feed, FeedEntry
 from api.tasks.extract_top_images import extract_top_images
 from api.tests import TestFileServerTestCase
-from api.tests.utils import generate_top_image_pages
+from api.tests.utils import db_migrations_state, generate_top_image_pages
 
 
 class TaskTestCase(TestFileServerTestCase):
@@ -32,6 +32,13 @@ class TaskTestCase(TestFileServerTestCase):
 
         logging.getLogger("rss_temple").setLevel(cls.old_app_logger_level)
         logging.getLogger("django").setLevel(cls.old_django_logger_level)
+
+    def setUp(self):
+        super().setUp()
+
+        # the entries reference `Language` rows, which a live-server test class
+        # that ran earlier may have flushed
+        db_migrations_state()
 
     @tag("slow")
     def test_extract_top_images(self):
