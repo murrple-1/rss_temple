@@ -82,7 +82,8 @@ Before calling a change finished:
 - Edit a migration that has already shipped in a release tag. Add a new migration instead.
 - Edit `Pipfile.lock` by hand. Use `pipenv lock`. CI checks that it matches `Pipfile`.
 - Commit `db.sqlite3`, `.env`, `_silk_profiles/`, `rss_temple/local_settings.py` or coverage output.
-- Create git tags or push images. A tag is a release, and CI publishes it to Docker Hub.
+- Create git tags or push images. A tag is a release, and CI publishes it to Docker Hub. To make a release, use
+  the `release` skill (`.claude/skills/release/SKILL.md`). It creates the tag only after the user approves.
 
 ## Security-sensitive code
 
