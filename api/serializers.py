@@ -600,6 +600,8 @@ class LocaleSerializer(serializers.Serializer):
             return locale_to_ts_config(self.validated_data["locale"])
         except KeyError:
             raise serializers.ValidationError("locale not available")
+        except ValueError:
+            raise serializers.ValidationError("locale malformed")
 
 
 class GetSingleSerializer(serializers.Serializer):
