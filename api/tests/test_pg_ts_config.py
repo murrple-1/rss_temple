@@ -34,10 +34,16 @@ class PgTsConfigTestCase(SimpleTestCase):
     def test_non_postgres_is_always_english(self):
         pg_ts_config._loaded = False
 
-        # the tests run on SQLite
-        for locale in ("en-US", "fr", "xx-YY", "a-b-c"):
-            with self.subTest(locale=locale):
-                self.assertEqual(pg_ts_config.locale_to_ts_config(locale), "english")
+        connection = MagicMock()
+        connection.vendor = "sqlite"
+        with patch("django.db.connection", connection):
+            for locale in ("en-US", "fr", "xx-YY", "a-b-c"):
+                with self.subTest(locale=locale):
+                    self.assertEqual(
+                        pg_ts_config.locale_to_ts_config(locale), "english"
+                    )
+
+        connection.cursor.assert_not_called()
 
     def test_postgres_loads_only_known_configs(self):
         pg_ts_config._loaded = False

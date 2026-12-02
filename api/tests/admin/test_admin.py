@@ -131,21 +131,42 @@ class AdminTestCase(TestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
 
-        for url, column in (
-            (reverse("admin:api_feed_changelist"), "subscribed_user_set__count"),
-            (reverse("admin:api_feed_changelist"), "feed_entries__count"),
-            (reverse("admin:api_user_changelist"), "subscribed_feeds__count"),
-            (reverse("admin:api_usercategory_changelist"), "feeds__count"),
+        for url, column, annotation in (
+            (
+                reverse("admin:api_feed_changelist"),
+                "subscribed_user_set__count",
+                "_subscribed_user_set_count",
+            ),
+            (
+                reverse("admin:api_feed_changelist"),
+                "feed_entries__count",
+                "_feed_entries_count",
+            ),
+            (
+                reverse("admin:api_user_changelist"),
+                "subscribed_feeds__count",
+                "_subscribed_feeds_count",
+            ),
+            (
+                reverse("admin:api_usercategory_changelist"),
+                "feeds__count",
+                "_feeds_count",
+            ),
         ):
             response = self.client.get(url)
             index = response.context["cl"].list_display.index(column)
-            for o in (str(index), f"-{index}"):
+            for o, expected_order_by in (
+                (str(index), annotation),
+                (f"-{index}", f"-{annotation}"),
+            ):
                 with self.subTest(url=url, o=o):
                     response = self.client.get(url, {"o": o})
                     self.assertEqual(response.status_code, 200)
-                    self.assertIn(
-                        int(o.lstrip("-")),
-                        response.context["cl"].get_ordering_field_columns(),
+                    # the changelist ignores `o` for a column it can't sort by,
+                    # so check the ordering it actually applied
+                    self.assertEqual(
+                        response.context["cl"].queryset.query.order_by[0],
+                        expected_order_by,
                     )
 
     def test_change_pages(self):
