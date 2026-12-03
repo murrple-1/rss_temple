@@ -13,7 +13,12 @@ All notable changes to the RSS Temple backend. The format is based on
   SQL statement runs longer than the limit, PostgreSQL cancels it and the endpoint returns HTTP 504. The new
   `APP_QUERY_STATEMENT_TIMEOUT_MS` setting sets the limit. The default is `10000` (10 seconds), and `0` disables
   it. The limit applies only to these requests, not to the worker, the scheduler or management commands. Keep it
-  below Gunicorn's worker `timeout` (30 seconds by default).
+  below Gunicorn's worker `timeout`.
+
+### Changed
+
+- `gunicorn.conf.py` sets `timeout = 30` explicitly. This is Gunicorn's default, so behaviour doesn't change. The
+  README's `overrides/gunicorn.conf.py` example sets it too.
 
 ## [0.11.0] - 2026-12-02
 

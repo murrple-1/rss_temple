@@ -4,6 +4,15 @@ workers = multiprocessing.cpu_count() * 2 + 1
 capture_output = True
 accesslog = "-"
 
+# Seconds a worker may go silent before the master kills and restarts it (this
+# is gunicorn's default, made explicit). With the default `sync` worker, that
+# bounds each request. With `gthread` (as production deployments use), it only
+# catches a hung worker process, not one slow request. Either way, keep
+# `APP_QUERY_STATEMENT_TIMEOUT_MS` below it, so a slow query endpoint ends with
+# a clean HTTP 504 from PostgreSQL cancelling the query, not a killed worker
+# and a query still running on the database.
+timeout = 30
+
 # Load the application once in the master process and fork, so
 # django.setup() + middleware imports are shared copy-on-write instead of
 # duplicated across `cpu_count() * 2 + 1` workers (measured ~27MB across 4

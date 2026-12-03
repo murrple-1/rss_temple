@@ -486,6 +486,8 @@ workers = 3  # the number of vCPUs + 1
 threads = 2
 capture_output = True
 accesslog = "-"
+# Keep it above APP_QUERY_STATEMENT_TIMEOUT_MS (10 seconds by default)
+timeout = 30
 
 # Load the app once in the master and fork, so workers share its memory. `kill -HUP` then no longer picks up new
 # code: restart the container instead
