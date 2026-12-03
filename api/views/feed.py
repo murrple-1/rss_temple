@@ -58,7 +58,8 @@ from api.serializers import (
     QuerySerializer,
     LocaleSerializer,
 )
-from api.statement_timeout import query_statement_timeout
+from api.query_timeouts import query_endpoint_timeouts
+from api.throttling import QueryRateThrottle, UserRateThrottle
 from api.text_classifier.lang_detector import detect_iso639_3
 from api.text_classifier.prep_content import prep_for_lang_detection
 from query_utils import fields as fieldutils
@@ -436,13 +437,15 @@ class FeedView(APIView):
 
 
 class FeedsQueryView(APIView):
+    throttle_classes = (UserRateThrottle, QueryRateThrottle)
+
     @extend_schema(
         summary="Query for Feeds",
         description="Query for Feeds",
         request=GetManySerializer,
         responses=QuerySerializer,
     )
-    @query_statement_timeout
+    @query_endpoint_timeouts
     def post(self, request: Request):
         cache: BaseCache = caches["default"]
 

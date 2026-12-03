@@ -15,6 +15,17 @@ All notable changes to the RSS Temple backend. The format is based on
   it. The limit applies only to these requests, not to the worker, the scheduler or management commands. Keep it
   below Gunicorn's worker `timeout`.
 
+- A second limit on the total SQL time of one query endpoint request, because a request can run several
+  statements. The new `APP_QUERY_TRANSACTION_TIMEOUT_MS` setting sets it. The default is `15000` (15 seconds), and
+  `0` disables it. It uses PostgreSQL's `transaction_timeout`, so it needs PostgreSQL 17 or later; on older
+  versions only the statement limit applies. When it fires, PostgreSQL closes the connection and the endpoint
+  returns HTTP 504.
+
+- A separate per-user rate limit for `POST /api/feeds/query`, `/api/feedentries/query`,
+  `/api/feedentries/query/stable/create` and `/api/usercategories/query`, on top of the general per-user limit.
+  Requests past it get HTTP 429. The new `APP_QUERY_THROTTLE_RATE` setting sets it. The default is `30/minute`.
+  `/api/feedentries/query/stable` is not included: it is cheap, and the web app calls it while scrolling.
+
 ### Changed
 
 - `gunicorn.conf.py` sets `timeout = 30` explicitly. This is Gunicorn's default, so behaviour doesn't change. The

@@ -339,6 +339,8 @@ REST_FRAMEWORK = {
         "user": "100/minute",
         "dj_rest_auth": "50/minute",
         "user_delete": "3/minute",
+        # the `*/query` endpoints, whose SQL users shape; on top of "user"
+        "query": os.getenv("APP_QUERY_THROTTLE_RATE", "30/minute"),
     },
     # number of reverse proxies in front of the app that append to
     # `X-Forwarded-For`, so throttling keys on the real client IP. Unset, DRF
@@ -462,6 +464,14 @@ RSS_REQUESTS_BLOCK_PRIVATE_ADDRESSES = (
 # with arbitrary search and sort expressions. Keep it below gunicorn's worker
 # `timeout` (30s by default). 0 disables the limit. Ignored on SQLite.
 QUERY_STATEMENT_TIMEOUT_MS = int(os.getenv("APP_QUERY_STATEMENT_TIMEOUT_MS", "10000"))
+# Longest the SQL of one `*/query` request may run in total (PostgreSQL's
+# `transaction_timeout`, so PostgreSQL 17 and later only; ignored before). A
+# request can run several statements, each under the limit above, so this caps
+# their sum. PostgreSQL closes the connection when it fires, and the API
+# returns HTTP 504. 0 disables the limit. Ignored on SQLite.
+QUERY_TRANSACTION_TIMEOUT_MS = int(
+    os.getenv("APP_QUERY_TRANSACTION_TIMEOUT_MS", "15000")
+)
 
 # Cap on the JSON-serialized size of a user's freeform `attributes` blob, to
 # stop it being abused as unbounded server-side storage.

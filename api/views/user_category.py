@@ -21,7 +21,8 @@ from api.serializers import (
     UserCategoryCreateSerializer,
     UserCategorySerializer,
 )
-from api.statement_timeout import query_statement_timeout
+from api.query_timeouts import query_endpoint_timeouts
+from api.throttling import QueryRateThrottle, UserRateThrottle
 from query_utils import fields as fieldutils
 
 _OBJECT_NAME = "usercategory"
@@ -137,13 +138,15 @@ class UserCategoryCreateView(APIView):
 
 
 class UserCategoriesQueryView(APIView):
+    throttle_classes = (UserRateThrottle, QueryRateThrottle)
+
     @extend_schema(
         summary="Query for User Categories",
         description="Query for User Categories",
         request=GetManySerializer,
         responses=QuerySerializer,
     )
-    @query_statement_timeout
+    @query_endpoint_timeouts
     def post(self, request: Request):
         serializer = GetManySerializer(
             data=request.data, context={"object_name": _OBJECT_NAME, "request": request}
