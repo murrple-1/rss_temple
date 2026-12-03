@@ -40,6 +40,7 @@ from api.serializers import (
     StableQueryMultipleSerializer,
     LocaleSerializer,
 )
+from api.statement_timeout import query_statement_timeout
 from query_utils import fields as fieldutils
 
 _MAX_FEED_ENTRIES_STABLE_QUERY_COUNT: int
@@ -148,6 +149,7 @@ class FeedEntriesQueryView(APIView):
         request=None,
         responses=QuerySerializer,
     )
+    @query_statement_timeout
     def post(self, request: Request):
         cache: BaseCache = caches["default"]
 
@@ -234,6 +236,7 @@ class FeedEntriesQueryStableCreateView(APIView):
         request=StableQueryCreateSerializer,
         responses=OpenApiTypes.STR,
     )
+    @query_statement_timeout
     def post(self, request: Request):
         cache: BaseCache = caches["default"]
 
@@ -306,6 +309,7 @@ class FeedEntriesQueryStableView(APIView):
         request=StableQueryMultipleSerializer,
         responses=QuerySerializer,
     )
+    @query_statement_timeout
     def post(self, request: Request):
         user = cast(User, request.user)
 

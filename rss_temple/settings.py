@@ -457,6 +457,12 @@ RSS_REQUESTS_BLOCK_PRIVATE_ADDRESSES = (
     == "true"
 )
 
+# Longest a single SQL statement may run in the `*/query` endpoints before
+# PostgreSQL cancels it and the API returns HTTP 504. Users shape those queries
+# with arbitrary search and sort expressions. Keep it below gunicorn's worker
+# `timeout` (30s by default). 0 disables the limit. Ignored on SQLite.
+QUERY_STATEMENT_TIMEOUT_MS = int(os.getenv("APP_QUERY_STATEMENT_TIMEOUT_MS", "10000"))
+
 # Cap on the JSON-serialized size of a user's freeform `attributes` blob, to
 # stop it being abused as unbounded server-side storage.
 USER_ATTRIBUTES_MAX_BYTE_COUNT = int(

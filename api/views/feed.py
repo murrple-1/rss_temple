@@ -58,6 +58,7 @@ from api.serializers import (
     QuerySerializer,
     LocaleSerializer,
 )
+from api.statement_timeout import query_statement_timeout
 from api.text_classifier.lang_detector import detect_iso639_3
 from api.text_classifier.prep_content import prep_for_lang_detection
 from query_utils import fields as fieldutils
@@ -441,6 +442,7 @@ class FeedsQueryView(APIView):
         request=GetManySerializer,
         responses=QuerySerializer,
     )
+    @query_statement_timeout
     def post(self, request: Request):
         cache: BaseCache = caches["default"]
 

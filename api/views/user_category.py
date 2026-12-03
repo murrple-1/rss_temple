@@ -21,6 +21,7 @@ from api.serializers import (
     UserCategoryCreateSerializer,
     UserCategorySerializer,
 )
+from api.statement_timeout import query_statement_timeout
 from query_utils import fields as fieldutils
 
 _OBJECT_NAME = "usercategory"
@@ -142,6 +143,7 @@ class UserCategoriesQueryView(APIView):
         request=GetManySerializer,
         responses=QuerySerializer,
     )
+    @query_statement_timeout
     def post(self, request: Request):
         serializer = GetManySerializer(
             data=request.data, context={"object_name": _OBJECT_NAME, "request": request}

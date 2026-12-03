@@ -6,6 +6,15 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- A time limit on the SQL that the query endpoints run: `POST /api/feeds/query`, `/api/feedentries/query`,
+  `/api/feedentries/query/stable/create`, `/api/feedentries/query/stable` and `/api/usercategories/query`. If one
+  SQL statement runs longer than the limit, PostgreSQL cancels it and the endpoint returns HTTP 504. The new
+  `APP_QUERY_STATEMENT_TIMEOUT_MS` setting sets the limit. The default is `10000` (10 seconds), and `0` disables
+  it. The limit applies only to these requests, not to the worker, the scheduler or management commands. Keep it
+  below Gunicorn's worker `timeout` (30 seconds by default).
+
 ## [0.11.0] - 2026-12-02
 
 ### Upgrading from 0.10.0

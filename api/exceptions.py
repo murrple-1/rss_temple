@@ -17,3 +17,9 @@ class InsufficientStorage(APIException):
     status_code = 507
     default_detail = "The method could not be performed on the resource because the server is unable to store the representation needed to successfully complete the request."
     default_code = "insufficient_storage"
+
+
+class GatewayTimeout(APIException):
+    status_code = 504
+    default_detail = "The server did not finish the request in time."
+    default_code = "gateway_timeout"
