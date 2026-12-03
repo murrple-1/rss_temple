@@ -40,6 +40,8 @@ from api.serializers import (
     StableQueryMultipleSerializer,
     LocaleSerializer,
 )
+from api.query_timeouts import query_endpoint_timeouts
+from api.throttling import QueryRateThrottle, UserRateThrottle
 from query_utils import fields as fieldutils
 
 _MAX_FEED_ENTRIES_STABLE_QUERY_COUNT: int
@@ -141,6 +143,8 @@ class FeedEntryView(APIView):
 
 
 class FeedEntriesQueryView(APIView):
+    throttle_classes = (UserRateThrottle, QueryRateThrottle)
+
     @extend_schema(
         summary="Query for Feed Entries",
         description="Query for Feed Entries",
@@ -148,6 +152,7 @@ class FeedEntriesQueryView(APIView):
         request=None,
         responses=QuerySerializer,
     )
+    @query_endpoint_timeouts
     def post(self, request: Request):
         cache: BaseCache = caches["default"]
 
@@ -228,12 +233,15 @@ class FeedEntriesQueryView(APIView):
 
 
 class FeedEntriesQueryStableCreateView(APIView):
+    throttle_classes = (UserRateThrottle, QueryRateThrottle)
+
     @extend_schema(
         summary="Stable Query Creation for Feed Entries",
         description="Returns a token to access to stable query",
         request=StableQueryCreateSerializer,
         responses=OpenApiTypes.STR,
     )
+    @query_endpoint_timeouts
     def post(self, request: Request):
         cache: BaseCache = caches["default"]
 
@@ -306,6 +314,7 @@ class FeedEntriesQueryStableView(APIView):
         request=StableQueryMultipleSerializer,
         responses=QuerySerializer,
     )
+    @query_endpoint_timeouts
     def post(self, request: Request):
         user = cast(User, request.user)
 

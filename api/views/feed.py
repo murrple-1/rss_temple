@@ -12,6 +12,7 @@ from django.dispatch import receiver
 from django.utils import timezone
 from dramatiq import Message, group
 from dramatiq.errors import DramatiqError
+from dramatiq.results import ResultTimeout
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from requests.exceptions import RequestException
@@ -36,7 +37,7 @@ from api.cache_utils.subscription_datas import (
     delete_subscription_data_cache,
     get_subscription_datas_from_cache,
 )
-from api.exceptions import Conflict, InsufficientStorage
+from api.exceptions import Conflict, GatewayTimeout, InsufficientStorage
 from api.exposed_feed_extractor import ExposedFeed, extract_exposed_feeds
 from api.feed_handler import FeedHandlerError
 from api.models import (
@@ -58,6 +59,8 @@ from api.serializers import (
     QuerySerializer,
     LocaleSerializer,
 )
+from api.query_timeouts import query_endpoint_timeouts
+from api.throttling import QueryRateThrottle, UserRateThrottle
 from api.text_classifier.lang_detector import detect_iso639_3
 from api.text_classifier.prep_content import prep_for_lang_detection
 from query_utils import fields as fieldutils
@@ -67,8 +70,16 @@ _logger = logging.getLogger("rss_temple.views.feed")
 _EXPOSED_FEEDS_CACHE_TIMEOUT_SECONDS: float | None
 _DOWNLOAD_MAX_BYTE_COUNT: int
 _FEED_GET_REQUESTS_DRAMATIQ: bool
+# In seconds. Each is both how long a request waits for the Dramatiq count
+# lookups and how long a queued lookup stays worth running (`max_age`): after
+# that, the request has already given up on it
 _FEED_GET_REQUESTS_DRAMATIQ_COUNTS_LOOKUP_TIMEOUT_SECONDS: float
 _FEED_GET_REQUESTS_DRAMATIQ_ARCHIVED_COUNTS_LOOKUP_TIMEOUT_SECONDS: float
+
+
+class _FeedCountsTimeout(GatewayTimeout):
+    default_detail = "The feed counts took too long to load. Try again shortly."
+    default_code = "feed_counts_timeout"
 
 
 @receiver(setting_changed)
@@ -85,12 +96,12 @@ def _load_global_settings(*args: Any, **kwargs: Any):
     _FEED_GET_REQUESTS_DRAMATIQ_COUNTS_LOOKUP_TIMEOUT_SECONDS = getattr(
         settings,
         "FEED_GET_REQUESTS_DRAMATIQ_COUNTS_LOOKUP_TIMEOUT_SECONDS",
-        1000.0 * 10.0,
+        10.0,
     )
     _FEED_GET_REQUESTS_DRAMATIQ_ARCHIVED_COUNTS_LOOKUP_TIMEOUT_SECONDS = getattr(
         settings,
         "FEED_GET_REQUESTS_DRAMATIQ_ARCHIVED_COUNTS_LOOKUP_TIMEOUT_SECONDS",
-        1000 * 10.0,
+        10.0,
     )
 
 
@@ -409,6 +420,9 @@ class FeedView(APIView):
             ) = _preprocess_get_request_from_cache(
                 request, cache, field_names, user, (feed.uuid,)
             )
+        except ResultTimeout as e:
+            _logger.warning("timed out waiting for feed counts from Dramatiq")
+            raise _FeedCountsTimeout() from e
         except DramatiqError as e:  # pragma: no cover
             _logger.exception("failed to get values from cache")
             raise APIException("failed to load data") from e
@@ -435,12 +449,15 @@ class FeedView(APIView):
 
 
 class FeedsQueryView(APIView):
+    throttle_classes = (UserRateThrottle, QueryRateThrottle)
+
     @extend_schema(
         summary="Query for Feeds",
         description="Query for Feeds",
         request=GetManySerializer,
         responses=QuerySerializer,
     )
+    @query_endpoint_timeouts
     def post(self, request: Request):
         cache: BaseCache = caches["default"]
 
@@ -499,6 +516,9 @@ class FeedsQueryView(APIView):
             ) = _preprocess_get_request_from_cache(
                 request, cache, field_names, user, feed_uuids
             )
+        except ResultTimeout as e:
+            _logger.warning("timed out waiting for feed counts from Dramatiq")
+            raise _FeedCountsTimeout() from e
         except DramatiqError as e:  # pragma: no cover
             _logger.exception("failed to get values from cache")
             raise APIException("failed to load data") from e

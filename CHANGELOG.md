@@ -6,6 +6,41 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- A time limit on the SQL that the query endpoints run: `POST /api/feeds/query`, `/api/feedentries/query`,
+  `/api/feedentries/query/stable/create`, `/api/feedentries/query/stable` and `/api/usercategories/query`. If one
+  SQL statement runs longer than the limit, PostgreSQL cancels it and the endpoint returns HTTP 504. The new
+  `APP_QUERY_STATEMENT_TIMEOUT_MS` setting sets the limit. The default is `10000` (10 seconds), and `0` disables
+  it. The limit applies only to these requests, not to the worker, the scheduler or management commands. Keep it
+  below Gunicorn's worker `timeout`.
+
+- A second limit on the total SQL time of one query endpoint request, because a request can run several
+  statements. The new `APP_QUERY_TRANSACTION_TIMEOUT_MS` setting sets it. The default is `15000` (15 seconds), and
+  `0` disables it. It uses PostgreSQL's `transaction_timeout`, so it needs PostgreSQL 17 or later; on older
+  versions only the statement limit applies. When it fires, PostgreSQL closes the connection and the endpoint
+  returns HTTP 504.
+
+- A separate per-user rate limit for `POST /api/feeds/query`, `/api/feedentries/query`,
+  `/api/feedentries/query/stable/create` and `/api/usercategories/query`, on top of the general per-user limit.
+  Requests past it get HTTP 429. The new `APP_QUERY_THROTTLE_RATE` setting sets it. The default is `30/minute`.
+  `/api/feedentries/query/stable` is not included: it is cheap, and the web app calls it while scrolling.
+
+### Fixed
+
+- `POST /api/feeds/query` and `GET /api/feed` returned HTTP 500 after 5 seconds when the Dramatiq worker took longer
+  than that to compute read/unread or archived counts that were not cached yet. This happened since 0.9.0, because
+  redis-py 8 gives every connection a 5-second socket timeout, which cut off the wait for the worker's results. They
+  now wait up to 10 seconds, as intended, and then return HTTP 504.
+- The read/unread and archived count lookups queued for the Dramatiq worker stayed valid for about 2.8 hours,
+  instead of 10 seconds, because of a unit error. A backed-up worker now skips the lookups whose request has already
+  given up.
+
+### Changed
+
+- `gunicorn.conf.py` sets `timeout = 30` explicitly. This is Gunicorn's default, so behaviour doesn't change. The
+  README's `overrides/gunicorn.conf.py` example sets it too.
+
 ## [0.11.0] - 2026-12-02
 
 ### Upgrading from 0.10.0
