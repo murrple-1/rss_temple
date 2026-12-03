@@ -1,14 +1,17 @@
 import logging
 from typing import ClassVar
+from unittest import mock
 
 from django.core.cache import BaseCache, caches
 from django.http.response import HttpResponse
 from django.test import override_settings, tag
 from django.utils import timezone
+from dramatiq.results import ResultTimeout
 
 from api.fields import field_configs
 from api.models import Feed, RemovedFeed, SubscribedFeedUserMapping, User
 from api.tests import TestFileServerTestCase
+from api.views import feed as feed_views
 from api.tests.utils import (
     assert_x_cache_hit_working,
     db_migrations_state,
@@ -136,6 +139,41 @@ class FeedTestCase(TestFileServerTestCase):
         self.assertIn("objects", json_)
         self.assertIs(type(json_["objects"]), list)
         self.assertGreaterEqual(len(json_["objects"]), 1)
+
+    def test_dramatiq_counts_lookup_timeout_defaults(self):
+        # seconds, not milliseconds: the wait and `max_age` multiply by 1000
+        self.assertEqual(
+            feed_views._FEED_GET_REQUESTS_DRAMATIQ_COUNTS_LOOKUP_TIMEOUT_SECONDS, 10.0
+        )
+        self.assertEqual(
+            feed_views._FEED_GET_REQUESTS_DRAMATIQ_ARCHIVED_COUNTS_LOOKUP_TIMEOUT_SECONDS,
+            10.0,
+        )
+
+    def test_counts_lookup_timeout_returns_504(self):
+        self.generate_credentials()
+
+        feed_url = f"{FeedTestCase.live_server_url}/rss_2.0/well_formed.xml"
+        Feed.objects.create(
+            feed_url=feed_url,
+            title="Sample Feed",
+            home_url=FeedTestCase.live_server_url,
+            published_at=timezone.now(),
+            updated_at=None,
+            db_updated_at=None,
+        )
+
+        with mock.patch(
+            "api.views.feed._preprocess_get_request_from_cache",
+            side_effect=ResultTimeout("timed out waiting for results"),
+        ):
+            for method, url, data in (
+                ("get", "/api/feed", {"url": feed_url}),
+                ("post", "/api/feeds/query", {}),
+            ):
+                with self.subTest(url=url):
+                    response = getattr(self.client, method)(url, data)
+                    self.assertEqual(response.status_code, 504, response.content)
 
     def test_FeedsQueryView_post_emptyresult(self):
         # this tests the `get_counts_lookup_from_cache()` code when the queryset is empty

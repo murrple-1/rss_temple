@@ -26,6 +26,16 @@ All notable changes to the RSS Temple backend. The format is based on
   Requests past it get HTTP 429. The new `APP_QUERY_THROTTLE_RATE` setting sets it. The default is `30/minute`.
   `/api/feedentries/query/stable` is not included: it is cheap, and the web app calls it while scrolling.
 
+### Fixed
+
+- `POST /api/feeds/query` and `GET /api/feed` returned HTTP 500 after 5 seconds when the Dramatiq worker took longer
+  than that to compute read/unread or archived counts that were not cached yet. This happened since 0.9.0, because
+  redis-py 8 gives every connection a 5-second socket timeout, which cut off the wait for the worker's results. They
+  now wait up to 10 seconds, as intended, and then return HTTP 504.
+- The read/unread and archived count lookups queued for the Dramatiq worker stayed valid for about 2.8 hours,
+  instead of 10 seconds, because of a unit error. A backed-up worker now skips the lookups whose request has already
+  given up.
+
 ### Changed
 
 - `gunicorn.conf.py` sets `timeout = 30` explicitly. This is Gunicorn's default, so behaviour doesn't change. The

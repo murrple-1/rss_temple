@@ -1,6 +1,7 @@
 import os
 import ssl
 
+import redis
 from dramatiq.broker import Broker
 from dramatiq.middleware import (
     AgeLimit,
@@ -20,7 +21,19 @@ _REDIS_URL = os.getenv("APP_REDIS_URL", "redis://valkey:6379")
 _BROKER_URL = f"{_REDIS_URL}/5"
 _RESULTS_URL = f"{_REDIS_URL}/6"
 
-results_backend = RedisBackend(url=_RESULTS_URL)
+# redis-py 8 gives every connection a 5-second socket timeout by default.
+# Waiting for a result blocks inside Valkey (`BRPOPLPUSH`) for as long as the
+# caller's timeout, so a wait longer than 5 seconds would fail with redis-py's
+# `TimeoutError` (a 500) before Dramatiq's own `ResultTimeout` (a 504 in the
+# feed views). Keep this above the longest result wait, the feed views'
+# `FEED_GET_REQUESTS_DRAMATIQ_*_LOOKUP_TIMEOUT_SECONDS` (10 seconds by default)
+_RESULTS_SOCKET_TIMEOUT_SECONDS = 30.0
+
+results_backend = RedisBackend(
+    client=redis.Redis.from_url(
+        _RESULTS_URL, socket_timeout=_RESULTS_SOCKET_TIMEOUT_SECONDS
+    )
+)
 
 _middleware: list[Middleware] = [
     AgeLimit(),
