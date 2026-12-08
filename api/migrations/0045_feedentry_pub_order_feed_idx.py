@@ -43,7 +43,7 @@ class Migration(migrations.Migration):
                     "-created_at",
                     "-updated_at",
                     "-uuid",
-                    "feed",
+                    "feed_id",
                 ],
                 name="feedentry_pub_order_feed_idx",
             ),
