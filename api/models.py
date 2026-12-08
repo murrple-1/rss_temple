@@ -576,12 +576,17 @@ class FeedEntry(models.Model):
         verbose_name = "Feed Entry"
         verbose_name_plural = "Feed Entries"
 
+        # The automatic index on `feed` is turned off (`db_index=False`), because every index and
+        # unique constraint below that starts with `feed_id` already serves `feed_id` lookups.
         indexes = (
-            models.Index(fields=("-published_at",)),
-            models.Index(fields=("-created_at",)),
-            models.Index(fields=("-updated_at",)),
-            models.Index(fields=("is_archived",)),
-            models.Index(fields=("has_top_image_been_processed",)),
+            # The top-image job counts the unprocessed entries, then takes the newest of them. Only
+            # unprocessed entries are in this index, so it stays small.
+            models.Index(
+                fields=("-published_at",),
+                condition=models.Q(has_top_image_been_processed=False),
+                name="feedentry_top_image_todo_idx",
+            ),
+            # `extract_top_images` looks up entries with the same URL in every feed.
             models.Index(fields=("url",)),
             # When feeds get large enough, client calls to "get *all* entries" (read: unread, read, AND archived)
             # were becoming too unresponsive.
@@ -598,6 +603,23 @@ class FeedEntry(models.Model):
                     "-updated_at",
                     "-uuid",
                 )
+            ),
+            # The index above cannot return rows in the global sort order when the query has many
+            # feeds (`feed_id = ANY(...)`), so for the stable query creation Postgres walked a
+            # `-published_at` index and read the table for every row to check `feed_id`.
+            # Here `feed_id` is the last key column (not INCLUDE), so Postgres checks it as an
+            # Index Cond in the index and reads the table only for matching rows. The key also
+            # matches the web app's feed-view ORDER BY (`publishedAt`, `createdAt`, `updatedAt`, then
+            # the `uuid` default), so no sort step is needed.
+            models.Index(
+                fields=(
+                    "-published_at",
+                    "-created_at",
+                    "-updated_at",
+                    "-uuid",
+                    "feed_id",
+                ),
+                name="feedentry_pub_order_feed_idx",
             ),
             # Speed up the counts generation
             models.Index(fields=("feed_id", "is_archived")),
@@ -632,7 +654,7 @@ class FeedEntry(models.Model):
         help_text="Cannot be edited with UI due to ambiguity between empty string and NULL",
     )
     feed = models.ForeignKey(
-        Feed, on_delete=models.CASCADE, related_name="feed_entries"
+        Feed, on_delete=models.CASCADE, related_name="feed_entries", db_index=False
     )
     created_at = models.DateTimeField(null=True, blank=True)
     published_at = models.DateTimeField(default=timezone.now)
