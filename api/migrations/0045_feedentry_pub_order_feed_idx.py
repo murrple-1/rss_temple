@@ -2,8 +2,8 @@
 # and writable while the (large) index builds. That needs `atomic = False`. Other databases (SQLite
 # in the tests) use the plain operation.
 #
-# The old `-published_at` index (`api_feedent_publish_bdf95e_idx`) is kept on purpose. Drop it in a
-# later migration, after this index is live and `pg_stat_user_indexes` shows the old one unused.
+# The old `-published_at` index (`api_feedent_publish_bdf95e_idx`) is dropped separately, in 0046,
+# so that rolling back that drop does not also drop this index.
 
 from django.contrib.postgres.operations import AddIndexConcurrently
 from django.db import migrations, models

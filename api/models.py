@@ -577,7 +577,6 @@ class FeedEntry(models.Model):
         verbose_name_plural = "Feed Entries"
 
         indexes = (
-            models.Index(fields=("-published_at",)),
             models.Index(fields=("-created_at",)),
             models.Index(fields=("-updated_at",)),
             models.Index(fields=("is_archived",)),
@@ -600,8 +599,8 @@ class FeedEntry(models.Model):
                 )
             ),
             # The index above cannot return rows in the global sort order when the query has many
-            # feeds (`feed_id = ANY(...)`), so for the stable query creation Postgres walks the
-            # `-published_at` index and reads the table for every row to check `feed_id`.
+            # feeds (`feed_id = ANY(...)`), so for the stable query creation Postgres walked a
+            # `-published_at` index and read the table for every row to check `feed_id`.
             # Here `feed_id` is the last key column (not INCLUDE), so Postgres checks it as an
             # Index Cond in the index and reads the table only for matching rows. The key also
             # matches the web app's feed-view ORDER BY (`publishedAt`, `createdAt`, `updatedAt`, then

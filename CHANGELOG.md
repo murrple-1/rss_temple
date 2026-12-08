@@ -13,6 +13,7 @@ All notable changes to the RSS Temple backend. The format is based on
   uses extra disk (about the size of the `published_at` index). If `0045` fails or is interrupted, Postgres can
   leave an invalid `feedentry_pub_order_feed_idx` behind. Run
   `DROP INDEX CONCURRENTLY feedentry_pub_order_feed_idx;`, then run the migration again.
+  `0046` then drops the old `published_at` index (`api_feedent_publish_bdf95e_idx`), which the new index replaces.
 
 ### Added
 
