@@ -6,6 +6,14 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ## [Unreleased]
 
+### Upgrading from 0.11.0
+
+- **Database migration (slow on large instances):** `0045` adds an index on `api_feedentry`. It builds the index
+  with `CREATE INDEX CONCURRENTLY`, so the app stays usable, but on a large table the build can take minutes and
+  uses extra disk (about the size of the `published_at` index). If `0045` fails or is interrupted, Postgres can
+  leave an invalid `feedentry_pub_order_feed_idx` behind. Run
+  `DROP INDEX CONCURRENTLY feedentry_pub_order_feed_idx;`, then run the migration again.
+
 ### Added
 
 - A time limit on the SQL that the query endpoints run: `POST /api/feeds/query`, `/api/feedentries/query`,
@@ -38,6 +46,10 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ### Changed
 
+- Loading a feed or category view (`POST /api/feedentries/query/stable/create`) is faster when the view has many
+  feeds. In that case PostgreSQL did not use the index added in 0.11.0. It walked the entries in date order and read
+  the table for each one to check its feed, which took 41 s on one instance with 60 feeds. A new index lets
+  PostgreSQL check the feed in the index and read the table only for the matching entries.
 - `gunicorn.conf.py` sets `timeout = 30` explicitly. This is Gunicorn's default, so behaviour doesn't change. The
   README's `overrides/gunicorn.conf.py` example sets it too.
 

@@ -599,6 +599,23 @@ class FeedEntry(models.Model):
                     "-uuid",
                 )
             ),
+            # The index above cannot return rows in the global sort order when the query has many
+            # feeds (`feed_id = ANY(...)`), so for the stable query creation Postgres walks the
+            # `-published_at` index and reads the table for every row to check `feed_id`.
+            # Here `feed_id` is the last key column (not INCLUDE), so Postgres checks it as an
+            # Index Cond in the index and reads the table only for matching rows. The key also
+            # matches the web app's feed-view ORDER BY (`publishedAt`, `createdAt`, `updatedAt`, then
+            # the `uuid` default), so no sort step is needed.
+            models.Index(
+                fields=(
+                    "-published_at",
+                    "-created_at",
+                    "-updated_at",
+                    "-uuid",
+                    "feed",
+                ),
+                name="feedentry_pub_order_feed_idx",
+            ),
             # Speed up the counts generation
             models.Index(fields=("feed_id", "is_archived")),
         )
