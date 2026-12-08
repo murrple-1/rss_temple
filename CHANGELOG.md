@@ -14,6 +14,13 @@ All notable changes to the RSS Temple backend. The format is based on
   leave an invalid `feedentry_pub_order_feed_idx` behind. Run
   `DROP INDEX CONCURRENTLY feedentry_pub_order_feed_idx;`, then run the migration again.
   `0046` then drops the old `published_at` index (`api_feedent_publish_bdf95e_idx`), which the new index replaces.
+- **Database migration:** `0047` drops `api_feedentry` indexes that the queries don't use. On one instance these
+  indexes took about 2.2 GB. It drops the indexes on `created_at`, `updated_at`, `is_archived`,
+  `feed_id` alone and `language_id` for `LIKE`, and the two full-text search indexes (on entry content and title).
+  It replaces the `has_top_image_been_processed` index with a smaller one that holds only unprocessed entries. All
+  of it runs `CONCURRENTLY`. If `0047` fails or is interrupted, Postgres can leave an invalid
+  `feedentry_top_image_todo_idx` behind. Run `DROP INDEX CONCURRENTLY feedentry_top_image_todo_idx;`, then run the
+  migration again.
 
 ### Added
 
@@ -51,6 +58,10 @@ All notable changes to the RSS Temple backend. The format is based on
   feeds. In that case PostgreSQL did not use the index added in 0.11.0. It walked the entries in date order and read
   the table for each one to check its feed, which took 41 s on one instance with 60 feeds. A new index lets
   PostgreSQL check the feed in the index and read the table only for the matching entries.
+- Saving feed entries (scraping) does less index work, and the database needs less disk, because `api_feedentry`
+  has 7 fewer indexes. Full-text searches no longer have an index of their own. They already ran through the
+  per-feed indexes, so they should be no slower, but a search over many large feeds can now reach the statement
+  time limit sooner.
 - `gunicorn.conf.py` sets `timeout = 30` explicitly. This is Gunicorn's default, so behaviour doesn't change. The
   README's `overrides/gunicorn.conf.py` example sets it too.
 
