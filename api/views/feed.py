@@ -1,6 +1,7 @@
 import logging
 import uuid
-from typing import Any, Collection, NamedTuple, cast
+from collections.abc import Collection
+from typing import Any, NamedTuple, cast
 
 import dramatiq
 from django.conf import settings
@@ -49,6 +50,7 @@ from api.models import (
     SubscribedFeedUserMapping,
     User,
 )
+from api.query_timeouts import query_endpoint_timeouts
 from api.requests_extensions import ResponseTooBig, safe_response_text
 from api.serializers import (
     FeedFindQuerySerializer,
@@ -56,13 +58,12 @@ from api.serializers import (
     FeedGetSerializer,
     FeedSubscribeSerializer,
     GetManySerializer,
-    QuerySerializer,
     LocaleSerializer,
+    QuerySerializer,
 )
-from api.query_timeouts import query_endpoint_timeouts
-from api.throttling import QueryRateThrottle, UserRateThrottle
 from api.text_classifier.lang_detector import detect_iso639_3
 from api.text_classifier.prep_content import prep_for_lang_detection
+from api.throttling import QueryRateThrottle, UserRateThrottle
 from query_utils import fields as fieldutils
 
 _logger = logging.getLogger("rss_temple.views.feed")
@@ -261,18 +262,10 @@ def _preprocess_get_request_from_cache__dramatiq(
             archived_counts_lookup.update(missing_archived_counts_lookup)
 
     if counts_lookup is not None:
-        setattr(
-            request,
-            "_counts_lookup",
-            counts_lookup,
-        )
+        request._counts_lookup = counts_lookup
 
     if archived_counts_lookup is not None:
-        setattr(
-            request,
-            "_archived_counts_lookup",
-            archived_counts_lookup,
-        )
+        request._archived_counts_lookup = archived_counts_lookup
 
     return _PreprocessGetRequestFromCacheResults(
         counts_lookup_cache_hit, archived_counts_lookup_cache_hit
@@ -315,11 +308,7 @@ def _preprocess_get_request_from_cache__sync(
         else:
             counts_lookup_cache_hit = True
 
-        setattr(
-            request,
-            "_counts_lookup",
-            counts_lookup,
-        )
+        request._counts_lookup = counts_lookup
 
     archived_counts_lookup_cache_hit: bool | None = None
     if field_names.intersection(("archivedCount",)):
@@ -349,11 +338,7 @@ def _preprocess_get_request_from_cache__sync(
         else:
             archived_counts_lookup_cache_hit = True
 
-        setattr(
-            request,
-            "_archived_counts_lookup",
-            archived_counts_lookup,
-        )
+        request._archived_counts_lookup = archived_counts_lookup
 
     return _PreprocessGetRequestFromCacheResults(
         counts_lookup_cache_hit, archived_counts_lookup_cache_hit
@@ -466,7 +451,7 @@ class FeedsQueryView(APIView):
         locale_serializer = LocaleSerializer(data=request.data)
         locale_serializer.is_valid(raise_exception=True)
 
-        setattr(request, "_ts_config", locale_serializer.get_ts_config())
+        request._ts_config = locale_serializer.get_ts_config()
 
         serializer = GetManySerializer(
             data=request.data,
@@ -494,7 +479,7 @@ class FeedsQueryView(APIView):
                     user,
                     subscription_datas=subscription_datas,
                 ),
-                getattr(request, "_ts_config"),
+                request._ts_config,
             )
             .filter(*search)
             .only(*fieldutils.generate_only_fields(field_maps))
@@ -685,15 +670,12 @@ class FeedSubscribeView(APIView):
         except SubscribedFeedUserMapping.DoesNotExist:
             raise NotFound("not subscribed")
 
-        if custom_title is not None:
-            if (
-                SubscribedFeedUserMapping.objects.exclude(
-                    uuid=subscribed_feed_mapping.uuid
-                )
-                .filter(user=user, custom_feed_title=custom_title)
-                .exists()
-            ):
-                raise Conflict("custom title already used")
+        if custom_title is not None and (
+            SubscribedFeedUserMapping.objects.exclude(uuid=subscribed_feed_mapping.uuid)
+            .filter(user=user, custom_feed_title=custom_title)
+            .exists()
+        ):
+            raise Conflict("custom title already used")
 
         subscribed_feed_mapping.custom_feed_title = custom_title
         subscribed_feed_mapping.save(update_fields=["custom_feed_title"])

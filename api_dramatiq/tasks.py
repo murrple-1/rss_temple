@@ -33,12 +33,12 @@ from api.tasks import archive_feed_entries as archive_feed_entries_
 from api.tasks import extract_top_images as extract_top_images_
 from api.tasks import feed_scrape as feed_scrape_
 from api.tasks import find_duplicate_feeds as find_duplicate_feeds_
+from api.tasks import ignore_missed_top_images as ignore_missed_top_images_
 from api.tasks import label_feeds as label_feeds_
 from api.tasks import label_users as label_users_
 from api.tasks import purge_duplicate_feed_urls as purge_duplicate_feed_urls_
 from api.tasks import purge_expired_data as purge_expired_data_
 from api.tasks import setup_subscriptions as setup_subscriptions_
-from api.tasks import ignore_missed_top_images as ignore_missed_top_images_
 from api.tasks.feed_scrape import (
     error_update_backoff_until as feed_scrape__error_update_backoff_until,
 )

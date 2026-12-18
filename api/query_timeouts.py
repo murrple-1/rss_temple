@@ -23,8 +23,9 @@ On other databases (SQLite in tests and local dev) this is a no-op.
 """
 
 import functools
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from typing import Callable, Generator, ParamSpec, TypeVar
+from typing import ParamSpec, TypeVar
 
 from django.conf import settings
 from django.db import DEFAULT_DB_ALIAS, DatabaseError, connections, transaction
