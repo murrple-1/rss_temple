@@ -99,7 +99,7 @@ django.setup()
 
 from django.core.cache import caches
 
-ALIASES = ("default", "stable_query", "captcha", "throttle")
+ALIASES = ("default", "stable_query", "altcha", "throttle")
 
 
 def snapshot():

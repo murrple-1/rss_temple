@@ -8,7 +8,6 @@ from .auth import (
     UserDeleteView,
     UserDetailsView,
 )
-from .captcha import CaptchaAudioView, CaptchaImageView, NewCaptchaView
 from .classifier_label import (
     ClassifierLabelFeedEntryVotesView,
     ClassifierLabelListByEntryView,
@@ -30,7 +29,12 @@ from .feed_entry import (
 )
 from .opml import OPMLView
 from .progress import FeedSubscriptionProgressView
-from .registration import RegisterView, ResendEmailVerificationView, VerifyEmailView
+from .registration import (
+    RegisterView,
+    RegistrationChallengeView,
+    ResendEmailVerificationView,
+    VerifyEmailView,
+)
 from .social import (
     FacebookConnect,
     FacebookDisconnect,
@@ -55,13 +59,11 @@ __all__ = [
     "PasswordChangeView",
     "PasswordResetView",
     "PasswordResetConfirmView",
-    "NewCaptchaView",
-    "CaptchaImageView",
-    "CaptchaAudioView",
     "UserDetailsView",
     "UserAttributesView",
     "UserDeleteView",
     "RegisterView",
+    "RegistrationChallengeView",
     "ResendEmailVerificationView",
     "VerifyEmailView",
     "SocialAccountListView",

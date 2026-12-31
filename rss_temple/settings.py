@@ -245,7 +245,7 @@ if os.getenv("APP_IN_DOCKER", "false").lower() == "true":
             "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
             "TIMEOUT": 60 * 60,  # 1 hour
         },
-        "captcha": {
+        "altcha": {
             "BACKEND": "redis_lock.django_cache.RedisCache",
             "LOCATION": f"{REDIS_URL}/3",
             "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
@@ -269,9 +269,9 @@ else:
             "LOCATION": "stable-query-cache",
             "TIMEOUT": 60 * 60,  # 1 hour
         },
-        "captcha": {
+        "altcha": {
             "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-            "LOCATION": "captcha-cache",
+            "LOCATION": "altcha-cache",
             "TIMEOUT": 60 * 5,  # 5 minutes
         },
         "throttle": {
@@ -339,6 +339,8 @@ REST_FRAMEWORK = {
         "user": "100/minute",
         "dj_rest_auth": "50/minute",
         "user_delete": "3/minute",
+        # creating accounts; on top of "user"
+        "registration": os.getenv("APP_REGISTRATION_THROTTLE_RATE", "20/hour"),
         # the `*/query` endpoints, whose SQL users shape; on top of "user"
         "query": os.getenv("APP_QUERY_THROTTLE_RATE", "30/minute"),
     },
@@ -479,18 +481,15 @@ USER_ATTRIBUTES_MAX_BYTE_COUNT = int(
     os.getenv("APP_USER_ATTRIBUTES_MAX_BYTE_COUNT", str(8 * 1024))
 )  # 8KB
 
-_captcha_data_path = Path(__file__).parent / "../api/captcha/"
-
-CAPTCHA_EXPIRY_INTERVAL = datetime.timedelta(minutes=5)
-CAPTCHA_IMAGE_WIDTH = 160
-CAPTCHA_IMAGE_HEIGHT = 60
-CAPTCHA_IMAGE_FONTS_DIR = [
-    str(_captcha_data_path / "fonts/Moms_typewriter.ttf"),
-    str(_captcha_data_path / "fonts/Sears_Tower.ttf"),
-]
-CAPTCHA_IMAGE_FONT_SIZES = (44, 50, 56)
-CAPTCHA_AUDIO_VOICES_DIR = str(_captcha_data_path / "voices/")
-CAPTCHA_SEND_ANSWER = os.getenv("APP_CAPTCHA_SEND_ANSWER") == "true"
+# proof-of-work challenge for registration (see `api.registration_challenge`). The
+# web app can only solve it over HTTPS (or on localhost), because browsers don't
+# offer `crypto.subtle` otherwise
+ALTCHA_ENABLED = os.getenv("APP_ALTCHA_ENABLED", "true").lower() == "true"
+ALTCHA_EXPIRY_INTERVAL = datetime.timedelta(minutes=30)
+# PBKDF2 iterations per attempt, and how many attempts a solution takes
+ALTCHA_COST = 5000
+ALTCHA_COUNTER_MIN = 2000
+ALTCHA_COUNTER_MAX = 4000
 
 TOKEN_EXPIRY_INTERVAL = datetime.timedelta(days=14)
 

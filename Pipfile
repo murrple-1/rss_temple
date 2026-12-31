@@ -33,7 +33,6 @@ dj-rest-auth = ">=4.0.1,<5.0.0"
 django-allauth = ">=0.40.0,<0.55.0"
 # end pinning
 drf_ujson2 = "*"
-captcha = "*"
 lingua-language-detector = "*"
 beautifulsoup4 = "*"
 dramatiq = {version = "*", extras = ["redis", "watch"]}
@@ -43,6 +42,8 @@ python-redis-lock = {version = "*", extras = ["django"]}
 django-silk = "*"
 uuid7 = "*"
 stop-words = "*"
+altcha = "*"
+pillow = "*"
 
 [dev-packages]
 coverage = "*"

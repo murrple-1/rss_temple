@@ -1,12 +1,11 @@
 import datetime
 import logging
-import secrets
 from typing import ClassVar
 
 from django.test import TestCase
 from django.utils import timezone
 
-from api.models import Captcha
+from api.models import Token, User
 from api.tasks.purge_expired_data import purge_expired_data
 
 
@@ -34,19 +33,15 @@ class TaskTestCase(TestCase):
     def test_purge_expired_data(self):
         now = timezone.now()
 
-        Captcha.objects.create(
-            key=secrets.token_urlsafe(32),
-            seed=secrets.token_hex(32),
-            expires_at=(now + datetime.timedelta(days=1)),
-        )
-        Captcha.objects.create(
-            key=secrets.token_urlsafe(32),
-            seed=secrets.token_hex(32),
-            expires_at=(now + datetime.timedelta(days=-1)),
-        )
+        user = User.objects.create_user("test@test.com", None)
 
-        self.assertEqual(Captcha.objects.count(), 2)
+        unexpired_token = Token.objects.create(
+            user=user, expires_at=(now + datetime.timedelta(days=1))
+        )
+        Token.objects.create(user=user, expires_at=(now + datetime.timedelta(days=-1)))
+
+        self.assertEqual(Token.objects.count(), 2)
 
         purge_expired_data()
 
-        self.assertEqual(Captcha.objects.count(), 1)
+        self.assertEqual(Token.objects.get(), unexpired_token)

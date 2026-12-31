@@ -10,6 +10,17 @@ class UserRateThrottle(throttling.UserRateThrottle):
     cache = caches["throttle"]
 
 
+class RegistrationRateThrottle(throttling.UserRateThrottle):
+    """A separate, much tighter limit for creating accounts.
+
+    Keyed on the client IP for anonymous requests. Use it together with
+    `UserRateThrottle`, not instead of it.
+    """
+
+    cache = caches["throttle"]
+    scope = "registration"
+
+
 class QueryRateThrottle(throttling.UserRateThrottle):
     """A separate, tighter per-user limit for the `*/query` endpoints.
 
