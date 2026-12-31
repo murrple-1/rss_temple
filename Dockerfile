@@ -15,7 +15,7 @@ RUN pipenv requirements $(test "$BUILD_ENV" != "production" && echo "--dev") > r
 
 FROM python:3.14-alpine AS production
 
-RUN apk add ffmpeg espeak jemalloc postgresql-libs && \
+RUN apk add jemalloc postgresql-libs && \
     rm -rf /var/cache/apk/*
 COPY --from=builder /venv/ /venv/
 WORKDIR /code

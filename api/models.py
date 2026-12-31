@@ -1,4 +1,3 @@
-import random
 import uuid as uuid_
 from collections import defaultdict
 from functools import cached_property
@@ -13,8 +12,6 @@ from django.core.validators import MinValueValidator
 from django.db import connection, models
 from django.utils import timezone, tree
 from rest_framework.authtoken.models import Token as _Token
-
-from api.captcha import ALPHABET as CAPTCHA_ALPHABET
 
 if TYPE_CHECKING:  # pragma: no cover
     from django.db.models.fields.related_descriptors import RelatedManager
@@ -825,40 +822,6 @@ class FeedSubscriptionProgressEntryDescriptor(models.Model):
     is_finished = models.BooleanField(default=False)
     # set with `is_finished` when the feed could not be loaded or is removed, so the user was not subscribed
     is_failed = models.BooleanField(default=False)
-
-
-class Captcha(models.Model):
-    class Meta:
-        verbose_name = "CAPTCHA"
-        verbose_name_plural = "CAPTCHAs"
-
-    uuid = models.UUIDField(primary_key=True, default=uuid_extensions.uuid7)
-    key = models.CharField(max_length=64, unique=True)
-    seed = models.CharField(max_length=64)
-    expires_at = models.DateTimeField()
-
-    _random: random.Random | None = None
-    _secret_phrase: str | None = None
-
-    def _setup(self) -> None:
-        self._random = random.Random(self.seed)
-        self._secret_phrase = "".join(
-            self._random.choice(CAPTCHA_ALPHABET) for _ in range(6)
-        )
-
-    @property
-    def rng(self) -> random.Random:
-        if self._random is None:
-            self._setup()
-        assert self._random is not None
-        return self._random
-
-    @property
-    def secret_phrase(self) -> str:
-        if self._secret_phrase is None:
-            self._setup()
-        assert self._secret_phrase is not None
-        return self._secret_phrase
 
 
 class FeedReport(models.Model):

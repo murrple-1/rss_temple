@@ -21,8 +21,22 @@ All notable changes to the RSS Temple backend. The format is based on
   of it runs `CONCURRENTLY`. If `0047` fails or is interrupted, Postgres can leave an invalid
   `feedentry_top_image_todo_idx` behind. Run `DROP INDEX CONCURRENTLY feedentry_top_image_todo_idx;`, then run the
   migration again.
+- **Update the web app at the same time.** Registration needs a web app version with the new challenge. With an older
+  one, nobody can register. Everything else keeps working.
+- **Registration over plain HTTP:** browsers can only solve the new challenge over HTTPS (or on `localhost`). If you
+  serve the web app over plain HTTP, set `APP_ALTCHA_ENABLED=false`.
+- **Check `APP_NUM_PROXIES`:** registration is now limited to 20 attempts per hour per client IP. If the app sees your
+  proxy's IP instead of the client's, all visitors share that limit.
+- **Database migration:** `0048` drops the `api_captcha` table. It only held captchas that were valid for 5 minutes.
+- `APP_CAPTCHA_SEND_ANSWER` no longer does anything. Remove it from `.env` if you set it.
 
 ### Added
+
+- `GET /api/registration/challenge` returns a proof-of-work challenge ([ALTCHA](https://altcha.org/)), and
+  `POST /api/registration` requires its solution as `altcha`. No third-party service is involved. The new
+  `APP_ALTCHA_ENABLED` setting turns it off. The default is `true`.
+- A separate rate limit for `POST /api/registration`, per client IP. The new `APP_REGISTRATION_THROTTLE_RATE` setting
+  sets it. The default is `20/hour`.
 
 - A time limit on the SQL that the query endpoints run: `POST /api/feeds/query`, `/api/feedentries/query`,
   `/api/feedentries/query/stable/create`, `/api/feedentries/query/stable` and `/api/usercategories/query`. If one
@@ -44,6 +58,9 @@ All notable changes to the RSS Temple backend. The format is based on
 
 ### Fixed
 
+- `POST /api/registration` told whether an email address had an account without a solved captcha. Every such answer
+  now costs a solved challenge.
+- Concurrent requests could register several accounts with one solved captcha. A solution now works once.
 - `POST /api/feeds/query` and `GET /api/feed` returned HTTP 500 after 5 seconds when the Dramatiq worker took longer
   than that to compute read/unread or archived counts that were not cached yet. This happened since 0.9.0, because
   redis-py 8 gives every connection a 5-second socket timeout, which cut off the wait for the worker's results. They
@@ -51,6 +68,11 @@ All notable changes to the RSS Temple backend. The format is based on
 - The read/unread and archived count lookups queued for the Dramatiq worker stayed valid for about 2.8 hours,
   instead of 10 seconds, because of a unit error. A backed-up worker now skips the lookups whose request has already
   given up.
+
+### Removed
+
+- The image and audio captcha, which was often illegible (#38): `/api/captcha`, `/api/captcha/image/<key>`,
+  `/api/captcha/audio/<key>`, the `generatetts` command, and `ffmpeg` and `espeak` in the Docker image.
 
 ### Changed
 

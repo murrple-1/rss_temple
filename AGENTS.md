@@ -9,9 +9,9 @@ repos; see [Sibling repositories](#sibling-repositories) for the others and when
   `preload.py` (warms the URL resolver before gunicorn forks), `testrunner/`. An optional
   `rss_temple/local_settings.py` is star-imported at the end of `settings.py`.
 - `api/` — the single main app: `models.py`, `serializers.py`, `views/`, `urls.py`, auth
-  (`authentication.py`, `throttling.py`, `account_adapter.py`, `socialaccount_adapter.py`), feed handling
-  (`feed_handler.py`, `rss_requests.py`, `content_sanitize.py`), `text_classifier/`, `captcha/`, `opml/`,
-  `tasks/` (scheduled job logic), `management/commands/`, `tests/`.
+  (`authentication.py`, `throttling.py`, `registration_challenge.py`, `account_adapter.py`,
+  `socialaccount_adapter.py`), feed handling (`feed_handler.py`, `rss_requests.py`, `content_sanitize.py`),
+  `text_classifier/`, `opml/`, `tasks/` (scheduled job logic), `management/commands/`, `tests/`.
 - `api_dramatiq/` — Dramatiq worker (queue `rss_temple`; broker and results on Redis/Valkey dbs 5 and 6).
 - `query_utils/` — search/sort/field-selection helpers for the `*/query` endpoints, with their own `tests/`.
 - `webserver/Caddyfile.dev` — dev Caddy in front of gunicorn.

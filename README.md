@@ -403,6 +403,11 @@ is the API's domains; requests with any other `Host` header are rejected.
 `APP_ENABLE_SILK` turns off the django-silk request profiler, which is on by default and records request and
 response bodies.
 
+Registering an account requires a proof-of-work challenge ([ALTCHA](https://altcha.org/)), which the web app solves in
+the background. Browsers can only solve it over HTTPS (or on `localhost`). If you serve the web app over plain HTTP,
+set `APP_ALTCHA_ENABLED=False`. `APP_REGISTRATION_THROTTLE_RATE` limits registration attempts per client IP (default
+`20/hour`).
+
 `APP_NUM_PROXIES` is the number of reverse proxies in front of the app (here, the RSS Temple Infrastructure Caddy and the Caddy above), so rate limiting sees the real client IP. Change it if you add or remove a proxy, such as a CDN.
 
 `/opt/rss_temple/rss_temple/schedulerdaemon.json`

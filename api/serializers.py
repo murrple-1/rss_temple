@@ -1,7 +1,7 @@
 import logging
 import re
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any, cast
 
 from allauth.account.adapter import get_adapter
@@ -21,7 +21,6 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import OrderBy, Q
-from django.db.models.functions import Now
 from django.http.request import HttpRequest
 from django.http.response import HttpResponseBadRequest
 from django.urls import exceptions as url_exceptions
@@ -30,7 +29,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from requests.exceptions import HTTPError
 from rest_framework import serializers
-from rest_framework.exceptions import AuthenticationFailed, NotFound
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 
 from api.pg_ts_config import locale_to_ts_config
@@ -44,9 +43,10 @@ try:
 except ImportError:  # pragma: no cover
     raise ImportError("allauth needs to be added to INSTALLED_APPS.")
 
+from api import registration_challenge
 from api.exceptions import Conflict, UnprocessableContent
 from api.fields import field_configs
-from api.models import Captcha, ClassifierLabel, Feed, User, UserCategory
+from api.models import ClassifierLabel, Feed, User, UserCategory
 from api.searches import search_fns
 from api.sorts import sort_configs
 from query_utils import fields as fieldutils
@@ -241,10 +241,20 @@ class RegisterSerializer(serializers.Serializer):  # pragma: no cover
     )
     email = serializers.EmailField(required=allauth_account_settings.EMAIL_REQUIRED)
     password = serializers.CharField(write_only=True)
-    captcha = serializers.CharField(write_only=True)
+    altcha = serializers.CharField(write_only=True, required=False)
 
-    # the solved captcha, stashed by `validate_captcha` and consumed in `save`
-    _captcha: Captcha | None = None
+    def to_internal_value(self, data):
+        # Runs before any other field is looked at, and uses up the solution even
+        # if one of them is then rejected. Otherwise the "already registered"
+        # error would tell for free which e-mail addresses have an account
+        if settings.ALTCHA_ENABLED:
+            altcha = data.get("altcha") if isinstance(data, Mapping) else None
+            if not isinstance(altcha, str) or not registration_challenge.consume(
+                altcha
+            ):
+                raise UnprocessableContent({"altcha": "invalid"})
+
+        return super().to_internal_value(data)
 
     def validate_username(self, username):
         username = get_adapter().clean_username(username)
@@ -264,31 +274,6 @@ class RegisterSerializer(serializers.Serializer):  # pragma: no cover
             return get_adapter().clean_password(password)
         except DjangoValidationError as exc:
             raise _password_unprocessable([exc.messages]) from exc
-
-    def validate_captcha(self, captcha_str):
-        if (
-            match := re.search(r"^([A-Za-z0-9_\-]{43}):([A-Za-z0-9]+)$", captcha_str)
-        ) is None:
-            raise serializers.ValidationError({"captcha": "malformed"})
-
-        captcha_key: str = match.group(1)
-        captcha_secret_phrase: str = match.group(2)
-
-        captcha: Captcha
-        try:
-            captcha = Captcha.objects.get(key=captcha_key, expires_at__gt=Now())
-        except Captcha.DoesNotExist:
-            raise NotFound("captcha not found")
-
-        if captcha.secret_phrase.lower() != captcha_secret_phrase.lower():
-            captcha.delete()
-            raise UnprocessableContent({"captchaSecretPhrase": "incorrect"})
-
-        # hold onto the solved captcha so it can be consumed in `save()`; a
-        # correct answer must not remain reusable for the rest of its lifetime
-        self._captcha = captcha
-
-        return captcha_str
 
     def get_cleaned_data(self):
         return {
@@ -311,11 +296,6 @@ class RegisterSerializer(serializers.Serializer):  # pragma: no cover
                 raise _password_unprocessable([exc.messages]) from exc
         user.save()
         setup_user_email(request, user, [])
-
-        # registration succeeded: consume the captcha so it cannot be reused to
-        # register further accounts within its expiry window
-        if self._captcha is not None:
-            self._captcha.delete()
 
         return user
 

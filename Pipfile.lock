@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "693dc8868e2e975d7049bb7e1cd963363ecf9c30f131415c56ffa2f6e0afc65c"
+            "sha256": "6e3b092ad2edcdf9931208d3a6799daff2751f4afbe36dcc7eddddc4b11de4ae"
         },
         "pipfile-spec": 6,
         "requires": {
@@ -16,6 +16,15 @@
         ]
     },
     "default": {
+        "altcha": {
+            "hashes": [
+                "sha256:44a5e950b845effdb7d6824630f5bffbdb017319a76393a8940305a597d6f6d7",
+                "sha256:e0f4d0165753706ea9cc88f009f2a367b07acfab63e652e89c57fc76fde031e2"
+            ],
+            "index": "pypi",
+            "markers": "python_version >= '3.9'",
+            "version": "==2.6.0"
+        },
         "apscheduler": {
             "hashes": [
                 "sha256:057fc1520780346156f980dfb74e67ac37a447f09ae0502d0acf814b2d157ed8",
@@ -123,15 +132,6 @@
             ],
             "markers": "python_version >= '3.10'",
             "version": "==6.4.0"
-        },
-        "captcha": {
-            "hashes": [
-                "sha256:8b73b5aba841ad1e5bdb856205bf5f09560b728ee890eb9dae42901219c8c599",
-                "sha256:a1b462bcc633a64d8db5efa7754548a877c698d98f87716c620a707364cabd6b"
-            ],
-            "index": "pypi",
-            "markers": "python_version >= '3.8'",
-            "version": "==0.7.1"
         },
         "certifi": {
             "hashes": [
@@ -1049,6 +1049,7 @@
                 "sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b",
                 "sha256:ffea6b2986a797c84b6d1d27d4f43e0b83c73fc16281a930891cd237cf0d08fe"
             ],
+            "index": "pypi",
             "markers": "python_version >= '3.11'",
             "version": "==13.0.0"
         },

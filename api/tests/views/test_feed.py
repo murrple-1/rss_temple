@@ -193,7 +193,7 @@ class FeedTestCase(TestFileServerTestCase):
         self.assertGreaterEqual(len(json_["objects"]), 0)
 
     def test_FeedLookupView_get(self):
-        cache: BaseCache = caches["captcha"]
+        cache: BaseCache = caches["default"]
 
         url = f"{FeedTestCase.live_server_url}/rss_2.0/well_formed.xml"
 
