@@ -269,6 +269,9 @@ else:
             "LOCATION": "stable-query-cache",
             "TIMEOUT": 60 * 60,  # 1 hour
         },
+        # Per process, and it drops entries past 300. So with several workers, or
+        # under heavy use, a registration challenge solution can work more than
+        # once. Single use needs the shared cache above
         "altcha": {
             "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
             "LOCATION": "altcha-cache",

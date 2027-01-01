@@ -23,7 +23,7 @@ from api.tests.utils import (
     solved_altcha,
 )
 
-from api.throttling import RegistrationRateThrottle
+from api.throttling import RegistrationRateThrottle, UserRateThrottle
 
 
 @disable_silk()
@@ -193,6 +193,18 @@ class RegistrationTestCase(APITestCase):
             self._post(altcha.Payload(challenge, solution).to_base64())
         )
 
+    def test_RegisterView_post_float_parameter_altcha(self):
+        # `5000` and `5000.0` are signed alike, so the signature still matches,
+        # but the key derivation only takes an `int`
+        for key in ("cost", "keyLength"):
+            with self.subTest(key=key):
+                payload = json.loads(base64.b64decode(solved_altcha()))
+                parameters = payload["challenge"]["parameters"]
+                parameters[key] = float(parameters[key])
+                self._assert_altcha_rejected(
+                    self._post(base64.b64encode(json.dumps(payload).encode()).decode())
+                )
+
     def test_RegisterView_post_expired_altcha(self):
         with self.settings(ALTCHA_EXPIRY_INTERVAL=datetime.timedelta(seconds=-10)):
             altcha_ = solved_altcha()
@@ -327,3 +339,21 @@ class RegistrationThrottleTestCase(APITestCase):
             ]
 
         self.assertEqual(statuses, [422, 422, 429])
+
+    def test_RegistrationChallengeView_get_throttled_when_authenticated(self):
+        cache = caches["throttle"]
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+        self.client.force_authenticate(User.objects.create_user("in@test.com", None))
+
+        with (
+            override_settings(**FAST_ALTCHA_SETTINGS),
+            patch.object(UserRateThrottle, "get_rate", return_value="2/hour"),
+        ):
+            statuses = [
+                self.client.get("/api/registration/challenge").status_code
+                for _ in range(3)
+            ]
+
+        self.assertEqual(statuses, [200, 200, 429])
