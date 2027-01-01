@@ -23,7 +23,8 @@ sensitive_post_parameters_m = method_decorator(
 
 class RegistrationChallengeView(APIView):
     permission_classes = (permissions.AllowAny,)
-    throttle_classes = (throttling.AnonRateThrottle,)
+    # `AnonRateThrottle` lets every logged-in request through
+    throttle_classes = (throttling.AnonRateThrottle, throttling.UserRateThrottle)
 
     @extend_schema(
         summary="Get a proof-of-work challenge for registration",

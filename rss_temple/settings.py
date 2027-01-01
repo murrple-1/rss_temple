@@ -5,6 +5,7 @@ from pathlib import Path
 from django.utils.csp import CSP
 
 from rss_temple import silk_intercept
+from rss_temple.env import env_bool
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,13 +21,13 @@ SECRET_KEY = os.getenv(
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv("APP_DEBUG", "false").lower() == "true"
+DEBUG = env_bool("APP_DEBUG", False)
 
-_IN_DOCKER = os.getenv("APP_IN_DOCKER", "false").lower() == "true"
+_IN_DOCKER = env_bool("APP_IN_DOCKER", False)
 
 # django-silk records request/response bodies and profiles; allow disabling it
 # entirely in production. Defaults on to preserve existing behavior + tests.
-SILK_ENABLED = os.getenv("APP_ENABLE_SILK", "true").lower() == "true"
+SILK_ENABLED = env_bool("APP_ENABLE_SILK", True)
 
 ALLOWED_HOSTS = (
     allowed_hosts.split(",")
@@ -101,7 +102,7 @@ WSGI_APPLICATION = "rss_temple.wsgi.application"
 
 REDIS_URL = os.getenv("APP_REDIS_URL", "redis://valkey:6379")
 
-if os.getenv("APP_IN_DOCKER", "false").lower() == "true":
+if _IN_DOCKER:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -125,7 +126,7 @@ else:
         }
     }
 
-SESSION_COOKIE_SECURE = os.getenv("APP_SESSION_COOKIE_SECURE", "true") == "true"
+SESSION_COOKIE_SECURE = env_bool("APP_SESSION_COOKIE_SECURE", True)
 SESSION_COOKIE_SAMESITE = "None"
 SESSION_COOKIE_DOMAIN = os.getenv("APP_SESSION_COOKIE_DOMAIN", "localhost")
 SESSION_SAVE_EVERY_REQUEST = True
@@ -231,7 +232,7 @@ LOGGING = {
     },
 }
 
-if os.getenv("APP_IN_DOCKER", "false").lower() == "true":
+if _IN_DOCKER:
     CACHES = {
         "default": {
             "BACKEND": "redis_lock.django_cache.RedisCache",
@@ -269,6 +270,9 @@ else:
             "LOCATION": "stable-query-cache",
             "TIMEOUT": 60 * 60,  # 1 hour
         },
+        # Per process, and it drops entries past 300. So with several workers, or
+        # under heavy use, a registration challenge solution can work more than
+        # once. Single use needs the shared cache above
         "altcha": {
             "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
             "LOCATION": "altcha-cache",
@@ -285,7 +289,7 @@ CSRF_TRUSTED_ORIGINS = (
     if (csrf_trusted_origins := os.getenv("APP_CSRF_TRUSTED_ORIGINS"))
     else ["http://localhost:4200"]
 )
-CSRF_COOKIE_SECURE = os.getenv("APP_CSRF_COOKIE_SECURE", "true") == "true"
+CSRF_COOKIE_SECURE = env_bool("APP_CSRF_COOKIE_SECURE", True)
 CSRF_COOKIE_SAMESITE = "None"
 CSRF_COOKIE_DOMAIN = os.getenv("APP_CSRF_COOKIE_DOMAIN", "localhost")
 
@@ -311,8 +315,8 @@ else:
     EMAIL_PORT = int(os.getenv("APP_EMAIL_PORT", "587"))
     EMAIL_HOST_USER = os.getenv("APP_EMAIL_HOST_USER")
     EMAIL_HOST_PASSWORD = os.getenv("APP_EMAIL_HOST_PASSWORD")
-    EMAIL_USE_TLS = os.getenv("APP_EMAIL_USE_TLS", "false").lower() == "true"
-    EMAIL_USE_SSL = os.getenv("APP_EMAIL_USE_SSL", "false").lower() == "true"
+    EMAIL_USE_TLS = env_bool("APP_EMAIL_USE_TLS", False)
+    EMAIL_USE_SSL = env_bool("APP_EMAIL_USE_SSL", False)
     EMAIL_TIMEOUT = (
         None if (timeout := os.getenv("APP_EMAIL_TIMEOUT")) is None else float(timeout)
     )
@@ -453,12 +457,8 @@ DOWNLOAD_MAX_BYTE_COUNT = int(
 # mitigate SSRF (cloud metadata endpoints, loopback, private/link-local nets).
 # Defaults on in real (dockerized) deployments; off for local dev + the live-
 # server test suite, which fetch from loopback. Override with the env var.
-RSS_REQUESTS_BLOCK_PRIVATE_ADDRESSES = (
-    os.getenv(
-        "APP_RSS_REQUESTS_BLOCK_PRIVATE_ADDRESSES",
-        "true" if _IN_DOCKER else "false",
-    ).lower()
-    == "true"
+RSS_REQUESTS_BLOCK_PRIVATE_ADDRESSES = env_bool(
+    "APP_RSS_REQUESTS_BLOCK_PRIVATE_ADDRESSES", _IN_DOCKER
 )
 
 # Longest a single SQL statement may run in the `*/query` endpoints before
@@ -484,7 +484,7 @@ USER_ATTRIBUTES_MAX_BYTE_COUNT = int(
 # proof-of-work challenge for registration (see `api.registration_challenge`). The
 # web app can only solve it over HTTPS (or on localhost), because browsers don't
 # offer `crypto.subtle` otherwise
-ALTCHA_ENABLED = os.getenv("APP_ALTCHA_ENABLED", "true").lower() == "true"
+ALTCHA_ENABLED = env_bool("APP_ALTCHA_ENABLED", True)
 ALTCHA_EXPIRY_INTERVAL = datetime.timedelta(minutes=30)
 # PBKDF2 iterations per attempt, and how many attempts a solution takes
 ALTCHA_COST = 5000

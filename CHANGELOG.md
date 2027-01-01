@@ -29,6 +29,12 @@ All notable changes to the RSS Temple backend. The format is based on
   proxy's IP instead of the client's, all visitors share that limit.
 - **Database migration:** `0048` drops the `api_captcha` table. It only held captchas that were valid for 5 minutes.
 - `APP_CAPTCHA_SEND_ANSWER` no longer does anything. Remove it from `.env` if you set it.
+- **Check your `true`/`false` settings:** the app now refuses to start if one of them has any other value, such as
+  `1`, `yes` or an empty value. Before, such a value counted as `false`. The settings are `APP_DEBUG`,
+  `APP_IN_DOCKER`, `APP_ENABLE_SILK`, `APP_SESSION_COOKIE_SECURE`, `APP_CSRF_COOKIE_SECURE`, `APP_EMAIL_USE_TLS`,
+  `APP_EMAIL_USE_SSL`, `APP_RSS_REQUESTS_BLOCK_PRIVATE_ADDRESSES` and `APP_ALTCHA_ENABLED`.
+- `APP_SESSION_COOKIE_SECURE` and `APP_CSRF_COOKIE_SECURE` now ignore case, like the other settings. If you set
+  either to `True`, it counted as `false` before and now turns the `Secure` flag on.
 
 ### Added
 
@@ -84,6 +90,8 @@ All notable changes to the RSS Temple backend. The format is based on
   has 7 fewer indexes. Full-text searches no longer have an index of their own. They already ran through the
   per-feed indexes, so they should be no slower, but a search over many large feeds can now reach the statement
   time limit sooner.
+- Settings that take `true` or `false` reject any other value at startup, instead of reading it as `false`. A typo
+  could silently turn off the registration challenge, the SSRF guard, secure cookies or email TLS.
 - `gunicorn.conf.py` sets `timeout = 30` explicitly. This is Gunicorn's default, so behaviour doesn't change. The
   README's `overrides/gunicorn.conf.py` example sets it too.
 

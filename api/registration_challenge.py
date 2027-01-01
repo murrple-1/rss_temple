@@ -3,6 +3,9 @@
 The server signs a challenge, the browser spends some CPU time to solve it, and
 the server checks the solution. Nothing is stored until a solution is used: then
 its nonce is remembered until the challenge expires, so it only works once.
+
+That holds only when all workers share the "altcha" cache, as they do with
+`APP_IN_DOCKER=true`. Otherwise the cache is per process (see `CACHES`).
 """
 
 import secrets
@@ -54,7 +57,15 @@ def consume(payload_str: str) -> bool:
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return False
 
-    if not altcha.verify_solution(payload, _hmac_secret()).verified:
+    # A float parameter (`5000.0` for `5000`) is signed like the `int` the server
+    # sent, so it gets past the signature check, and then the key derivation
+    # raises instead of rejecting it
+    try:
+        verified = altcha.verify_solution(payload, _hmac_secret()).verified
+    except (ValueError, TypeError, OverflowError):
+        return False
+
+    if not verified:
         return False
 
     # `add()` is atomic, so of several concurrent requests only one gets `True`.
